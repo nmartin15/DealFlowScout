@@ -1,0 +1,25 @@
+# HTTP requests and web scraping
+requests==2.31.0
+beautifulsoup4==4.12.3
+# lxml optional: faster HTML parsing but requires C compiler on Windows; use html.parser if omitted
+
+# Google Sheets API
+gspread==6.0.0
+google-auth==2.27.0
+google-auth-oauthlib==1.2.0
+google-auth-httplib2==0.2.0
+
+# Configuration management
+pyyaml==6.0.1
+python-dotenv==1.0.1
+
+# Date/time utilities
+python-dateutil==2.8.2
+pytz==2024.1
+
+# Fuzzy string matching (for deduplication; works without Levenshtein, slightly slower)
+fuzzywuzzy==0.18.0
+# python-Levenshtein optional: speeds up fuzzywuzzy but requires C compiler on Windows
+
+# Error tracking (optional: set SENTRY_DSN env var to enable)
+sentry-sdk==2.52.0

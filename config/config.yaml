@@ -1,0 +1,277 @@
+# ============================================
+# SCRAPER CONFIGURATION
+# ============================================
+
+# ------------------------------
+# Sector Filters
+# ------------------------------
+# Only companies in these sectors will be included
+sectors:
+  include:
+    - Fintech
+    - Healthtech
+    - Health & Wellness
+    - Web3
+    - Crypto
+    - Blockchain
+    - Cleantech
+    - Climate Tech
+    - Energy
+    - Space
+    - Aerospace
+    - Biotech
+    - Pharmaceuticals
+    - Materials
+    - Mining
+    - B2B SaaS
+    - Developer Tools
+
+  # Sectors to explicitly exclude (even if matched by tags)
+  exclude:
+    - Consumer Social
+    - Gaming
+    - E-commerce
+    - Media & Entertainment
+    - Food & Beverage
+    - Fashion
+    - Travel
+
+# ------------------------------
+# Stage Filters
+# ------------------------------
+# Only companies at these stages will be included
+stages:
+  include:
+    - Pre-seed
+    - Seed
+    - Series A
+
+  exclude:
+    - Series B
+    - Series C
+    - Series D+
+    - Public
+    - Acquired
+
+# ------------------------------
+# Recency Filters
+# ------------------------------
+recency:
+  # YC: Only scrape batches from last X months
+  yc_batches_lookback_months: 24
+
+  # Product Hunt: Only scrape launches from last X days
+  producthunt_days_lookback: 7
+
+  # HackerNews: Only scrape posts from last X days
+  hackernews_days_lookback: 7
+
+# ------------------------------
+# Data Source Configuration
+# ------------------------------
+sources:
+  # Y Combinator
+  yc:
+    enabled: true
+    url: "https://www.ycombinator.com/companies"
+    timeout_seconds: 30
+    retry_attempts: 3
+    retry_backoff_factor: 2  # 2^n seconds between retries
+
+    # YC-specific filters
+    filters:
+      exclude_dead: true      # Skip companies marked as dead
+      exclude_acquired: true  # Skip acquired companies
+
+    # Optional: fetch each company page to get website URL (slower, more accurate)
+    fetch_company_websites: true
+    delay_between_requests_seconds: 0.5
+    max_company_pages: 0      # 0 = no limit; set e.g. 50 for testing
+
+  # Product Hunt
+  producthunt:
+    enabled: true
+    api_url: "https://api.producthunt.com/v2/api/graphql"
+    api_key_env_var: "PRODUCTHUNT_API_KEY"  # Read from .env
+    timeout_seconds: 15
+    retry_attempts: 3
+    retry_backoff_factor: 2
+
+    # Rate limiting — Product Hunt allows 1,000 requests/day per token.
+    # Budget per run leaves headroom for multiple runs or retries in a day.
+    max_requests_per_run: 450             # Hard cap per run (0 = unlimited)
+    delay_between_requests_seconds: 0.2   # Seconds between API calls
+
+    # Pagination limits
+    max_pages: 20                         # Max pages to fetch (safety cap)
+    page_size: 50                         # Posts per page (API max is 50)
+
+    # PH-specific filters
+    filters:
+      min_upvotes: 50         # Only include posts with 50+ upvotes
+      topics:                 # Only these topics
+        - SaaS
+        - Developer Tools
+        - Fintech
+        - Health & Fitness
+        - Artificial Intelligence
+        - Productivity
+        - Analytics
+
+  # HackerNews
+  hackernews:
+    enabled: true
+    api_url: "https://hacker-news.firebaseio.com/v0"
+    timeout_seconds: 15
+    retry_attempts: 3
+    retry_backoff_factor: 2
+
+    # Rate limiting — HN has no published limit; be a good citizen.
+    max_requests_per_run: 200             # Hard cap per run (0 = unlimited)
+    delay_between_requests_seconds: 0.1   # Seconds between API calls
+
+    # Story limit — cap how many new stories to fetch per run
+    max_stories_per_run: 150              # 0 = no limit; default 150
+
+    # HN-specific filters
+    filters:
+      # Only posts with these keywords in title
+      keywords:
+        - "Show HN"
+        - "Launch HN"
+        - "YC"
+        - "fundraising"
+        - "raising"
+        - "seed round"
+        - "looking for investors"
+        - "just launched"
+
+      min_score: 10           # Minimum HN score (upvotes)
+
+# ------------------------------
+# Google Sheets Configuration
+# ------------------------------
+# The output sheet uses GMass-friendly camelCase column headers so you can
+# connect GMass directly and use merge fields like {FirstName}, {CompanyName},
+# {Description}, {Sector}, etc.  See SCHEMA.md for the full column reference.
+#
+# GMass tips:
+#   - Leave 4+ empty columns AFTER the last data column for GMass tracking
+#     (Opens, Clicks, Replies, Bounces are appended automatically).
+#   - Filter rows in GMass with: Status=Approved, Sector=Fintech, etc.
+#   - Use {FirstName} for greetings, {{If Source="ProductHunt" Then}}...{{End}}
+#     for conditional content.
+#   - The EmailAddress column is empty on scrape — fill it in before sending.
+google_sheets:
+  # Path to service account credentials
+  credentials_path: "./config/credentials.json"
+
+  # Spreadsheet and sheet names
+  spreadsheet_name: "Deal Flow Pipeline"
+  sheet_name: "Outreach Leads"
+
+  # Write settings
+  batch_write_size: 100     # Write N rows at a time
+  append_only: true          # Never modify existing rows
+
+  # Rate limit compliance
+  max_requests_per_minute: 50  # Stay under 60/min limit
+
+# ------------------------------
+# Deduplication Settings
+# ------------------------------
+deduplication:
+  # Primary deduplication method: match by URL
+  method: "url_primary"
+
+  # Fuzzy matching for company names (secondary check)
+  fuzzy_match_enabled: true
+  fuzzy_match_threshold: 0.90  # 90% similarity = duplicate
+
+  # Cross-source handling: if the same company appears from multiple sources
+  # (e.g. YC + ProductHunt), only the first occurrence is kept.  The second
+  # is treated as a duplicate and dropped during deduplication.
+
+# ------------------------------
+# Validation Settings
+# ------------------------------
+validation:
+  # URL validation
+  check_url_reachable: true     # HTTP HEAD to verify URL works
+  url_timeout_seconds: 5
+  url_max_workers: 10           # Concurrent threads for URL checks (avoids serial bottleneck)
+
+  # Required field checks
+  strict_required_fields: true  # Fail if any required field missing
+
+  # Data quality thresholds
+  max_description_length: 500   # Truncate if longer
+  min_company_name_length: 2    # Skip if shorter
+
+# ------------------------------
+# Logging Configuration
+# ------------------------------
+logging:
+  # Log directory (created if doesn't exist)
+  log_dir: "./logs"
+
+  # Log level: DEBUG, INFO, WARNING, ERROR, CRITICAL
+  log_level: "INFO"
+
+  # Log rotation
+  rotation: "daily"             # Rotate daily
+  retention_days: 30            # Keep logs for 30 days
+  max_log_size_mb: 100          # Rotate if log exceeds 100MB
+
+  # Log format
+  format: "[%(asctime)s] [%(levelname)s] [%(name)s] %(message)s"
+  date_format: "%Y-%m-%d %H:%M:%S"
+
+# ------------------------------
+# Alert Configuration
+# ------------------------------
+alerts:
+  # Email settings: set in config below or via .env for privacy
+  enabled: true
+  email_to: ""                        # Or set ALERT_EMAIL_TO in .env
+  email_from: ""                      # Or set ALERT_EMAIL_FROM in .env (defaults to SMTP_USER)
+  email_to_env_var: "ALERT_EMAIL_TO"  # If set, overrides email_to
+  email_from_env_var: "ALERT_EMAIL_FROM"
+
+  # SMTP settings (Gmail example)
+  smtp_host: "smtp.gmail.com"
+  smtp_port: 587
+  smtp_use_tls: true
+  smtp_user_env_var: "SMTP_USER"      # Read from .env
+  smtp_pass_env_var: "SMTP_PASS"      # Read from .env (use app password)
+
+  # Alert triggers
+  alert_on_critical: true             # Send email on critical errors
+  alert_on_warnings_threshold: 3      # Alert if 3+ warnings in one run
+  daily_summary: true                 # Send summary email at end of each run
+  # Summary is sent when the run finishes, not at a fixed clock time.
+  # Use OS-level scheduling (cron / Task Scheduler) to control when runs happen.
+
+# ------------------------------
+# Performance Settings
+# ------------------------------
+performance:
+  # Scraping timeouts
+  max_scrape_duration_minutes: 15     # Alert if scrape takes longer
+
+  # Failure thresholds
+  max_failure_rate: 0.20              # Alert if >20% of requests fail
+  failure_rate_window_days: 3         # Calculate rate over 3 days
+
+# ------------------------------
+# Backup Settings
+# ------------------------------
+backup:
+  # CSV backup if Google Sheets write fails
+  enabled: true
+  backup_dir: "./backups"
+
+  # Backup retention
+  retention_days: 90                  # Keep backups for 90 days
+  # If Sheets write fails, data is saved to CSV.  Upload manually to Sheets
+  # from the backup file (see backups/ directory).

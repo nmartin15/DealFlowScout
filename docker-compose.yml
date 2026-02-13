@@ -1,0 +1,55 @@
+# =============================================================================
+# MoltBot Outreach Platform – Docker Compose
+# =============================================================================
+#
+# Usage:
+#   docker compose up               # Run daily scrape (default)
+#   docker compose run moltbot --source yc          # YC only
+#   docker compose run moltbot --source all         # All sources
+#   docker compose run moltbot --dry-run            # Dry run
+#   docker compose --profile cron up -d             # Run on a cron schedule
+#
+# Before first run, copy config files:
+#   cp .env.example config/.env          # Edit with your secrets
+#   # Place credentials.json in config/  (Google Sheets service account)
+#
+
+services:
+  moltbot:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: moltbot:latest
+    env_file:
+      - ./config/.env
+    volumes:
+      - ./config:/app/config:ro
+      - moltbot-logs:/app/logs
+      - moltbot-backups:/app/backups
+    restart: "no"
+    # Default: daily scrape. Override with `docker compose run moltbot --source yc`
+    command: ["--source", "daily"]
+
+  # Optional: run on a schedule using ofelia (cron-like scheduler for Docker)
+  # Activate with: docker compose --profile cron up -d
+  scheduler:
+    image: mcuadros/ofelia:latest
+    profiles: ["cron"]
+    depends_on:
+      - moltbot
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    labels:
+      # Run daily scrape at 8:00 AM UTC
+      ofelia.job-run.daily-scrape.schedule: "0 8 * * *"
+      ofelia.job-run.daily-scrape.container: "moltbot"
+      ofelia.job-run.daily-scrape.command: "python main.py --source daily"
+      # Run YC scrape on the 1st of each month at 10:00 AM UTC
+      ofelia.job-run.yc-monthly.schedule: "0 10 1 * *"
+      ofelia.job-run.yc-monthly.container: "moltbot"
+      ofelia.job-run.yc-monthly.command: "python main.py --source yc"
+    restart: unless-stopped
+
+volumes:
+  moltbot-logs:
+  moltbot-backups:

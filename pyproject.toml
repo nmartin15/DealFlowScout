@@ -1,0 +1,35 @@
+# ============================================
+# Tool configuration for black, flake8, mypy
+# ============================================
+
+[tool.black]
+line-length = 120
+target-version = ["py311"]
+
+[tool.mypy]
+python_version = "3.11"
+warn_return_any = true
+warn_unused_configs = true
+disallow_untyped_defs = false        # Incremental: don't block on missing annotations yet
+check_untyped_defs = true
+ignore_missing_imports = true        # Third-party stubs not all available
+
+[tool.flake8]
+# flake8 doesn't natively read pyproject.toml – see setup.cfg below
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.coverage.run]
+source = ["pipeline", "scrapers", "utils", "writers", "main"]
+omit = ["tests/*", "scripts/*"]
+
+[tool.coverage.report]
+show_missing = true
+skip_empty = true
+exclude_lines = [
+    "pragma: no cover",
+    "if __name__ == .__main__.",
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+]

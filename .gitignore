@@ -1,0 +1,47 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+env/
+ENV/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Credentials (NEVER commit these!)
+config/credentials.json
+config/.env
+.env
+
+# Logs
+logs/
+*.log
+
+# Backups
+backups/
+*.csv
+
+# Runtime status
+.last_run_status.json
+.last_run_status.tmp
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Testing & type checking
+.pytest_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Distribution
+dist/
+build/
+*.egg-info/

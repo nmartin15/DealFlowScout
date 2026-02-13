@@ -1,0 +1,230 @@
+"""
+Product Hunt scraper via GraphQL API. Fetches recent posts, filters by min upvotes
+and optional topics, maps to canonical schema.
+Requires PRODUCTHUNT_API_KEY in .env (see config sources.producthunt.api_key_env_var).
+"""
+import logging
+from datetime import datetime, timezone, timedelta
+from typing import Any, Dict, List, Optional
+
+import requests
+
+from scrapers.base_scraper import BaseScraper
+from utils.config import get_env_for_key
+from pipeline.sector_mapping import map_keywords_to_sector
+
+logger = logging.getLogger(__name__)
+
+# Hint shown when API key is missing or invalid
+PH_API_KEY_HINT = (
+    "Check PRODUCTHUNT_API_KEY in config/.env and that the token is valid "
+    "in the Product Hunt API dashboard (https://api.producthunt.com/v2/oauth/applications)."
+)
+
+
+def map_ph_topics_to_sector(topics: List[Dict[str, Any]]) -> str:
+    """Map Product Hunt topic names/slugs to canonical sector. Returns 'Other' if no match."""
+    if not topics:
+        return "Other"
+    names_and_slugs: List[str] = []
+    for t in topics:
+        if isinstance(t, dict):
+            if t.get("name"):
+                names_and_slugs.append((t.get("name") or "").strip().lower())
+            if t.get("slug"):
+                names_and_slugs.append((t.get("slug") or "").strip().lower())
+        elif isinstance(t, str):
+            names_and_slugs.append(t.strip().lower())
+    return map_keywords_to_sector(names_and_slugs)
+
+
+# GraphQL query for posts with fields we need
+POSTS_QUERY = """
+query Posts($postedAfter: DateTime!, $first: Int!, $after: String) {
+  posts(postedAfter: $postedAfter, first: $first, after: $after, order: VOTES) {
+    nodes {
+      id
+      name
+      tagline
+      website
+      votesCount
+      commentsCount
+      createdAt
+      makers {
+        name
+      }
+      topics(first: 10) {
+        nodes {
+          name
+          slug
+        }
+      }
+    }
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
+  }
+}
+"""
+
+
+class ProductHuntScraper(BaseScraper):
+    source_name = "ProductHunt"
+
+    def __init__(self, config: Optional[Dict[str, Any]] = None):
+        super().__init__(config)
+        self.config = config or {}
+        self.api_url = (self.config.get("api_url") or "https://api.producthunt.com/v2/api/graphql").rstrip("/")
+        env_var = self.config.get("api_key_env_var") or "PRODUCTHUNT_API_KEY"
+        self._api_key: Optional[str] = get_env_for_key(env_var)
+        filters = self.config.get("filters") or {}
+        self.min_upvotes = int(filters.get("min_upvotes", 50))
+        self.days_lookback = int(self.config.get("days_lookback", 7))
+        self.max_pages = int(self.config.get("max_pages", 20))
+        self.page_size = int(self.config.get("page_size", 50))
+
+    def _graphql(self, query: str, variables: Optional[Dict[str, Any]] = None) -> Any:
+        """Send GraphQL request. Raises on failure or API errors."""
+        if not self._api_key:
+            raise RuntimeError(
+                f"Product Hunt API key missing. {PH_API_KEY_HINT}"
+            )
+        payload: Dict[str, Any] = {"query": query}
+        if variables:
+            payload["variables"] = variables
+        headers = {
+            "Authorization": f"Bearer {self._api_key}",
+            "Content-Type": "application/json",
+        }
+        logger.debug("GraphQL request to %s (variables=%s)", self.api_url, variables)
+        try:
+            resp = self._fetch(self.api_url, method="POST", json=payload, headers=headers)
+        except requests.HTTPError as e:
+            status = e.response.status_code if e.response is not None else "?"
+            logger.error("Product Hunt API HTTP error: %s", status)
+            if e.response is not None and e.response.status_code in (401, 403):
+                raise RuntimeError(
+                    f"Product Hunt API rejected the token (HTTP {e.response.status_code}). {PH_API_KEY_HINT}"
+                ) from e
+            raise
+        data = resp.json()
+        if "errors" in data and data["errors"]:
+            messages = [e.get("message", str(e)) for e in data["errors"]]
+            msg = "; ".join(messages)
+            logger.error("Product Hunt GraphQL errors: %s", msg)
+            lower = msg.lower()
+            if "unauthorized" in lower or "invalid" in lower or "token" in lower or "auth" in lower:
+                raise RuntimeError(
+                    f"Product Hunt API auth error: {msg}. {PH_API_KEY_HINT}"
+                ) from None
+            raise RuntimeError(f"Product Hunt GraphQL errors: {msg}")
+        return data.get("data") or {}
+
+    def parse_company(self, raw_data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """Map PH post to schema-like dict. Normalizer adds id, scraped_date, status, notes."""
+        name = (raw_data.get("name") or "").strip()
+        if not name:
+            return None
+        votes = int(raw_data.get("votesCount", 0))
+        if votes < self.min_upvotes:
+            return None
+        website = (raw_data.get("website") or "").strip()
+        if not website or not website.startswith(("http://", "https://")):
+            return None
+
+        topics_data = raw_data.get("topics") or {}
+        topic_nodes = topics_data.get("nodes") if isinstance(topics_data, dict) else []
+        sector = map_ph_topics_to_sector(topic_nodes or [])
+
+        makers = raw_data.get("makers") or []
+        if isinstance(makers, list):
+            founder_names = ", ".join(
+                m.get("name", "").strip() for m in makers if isinstance(m, dict) and m.get("name")
+            )
+        else:
+            founder_names = ""
+
+        created = raw_data.get("createdAt") or ""
+        if created:
+            try:
+                # API returns ISO datetime e.g. 2026-02-08T12:00:00Z
+                launch_date = created[:10]
+            except (TypeError, IndexError):
+                launch_date = None
+        else:
+            launch_date = None
+
+        tagline = (raw_data.get("tagline") or "").strip() or name
+        description = (tagline[:500]) if tagline else ""
+
+        return {
+            "source": "ProductHunt",
+            "company_name": name,
+            "website_url": website,
+            "description": description,
+            "sector": sector,
+            "stage": "Pre-seed",
+            "location": None,
+            "founder_names": founder_names or None,
+            "team_size": None,
+            "batch": None,
+            "launch_date": launch_date,
+            "social_signals": {
+                "upvotes": votes,
+                "comments": int(raw_data.get("commentsCount", 0)),
+            },
+            "raw_data": raw_data,
+        }
+
+    def scrape(self) -> List[Dict[str, Any]]:
+        """Fetch recent posts via GraphQL and return list of company dicts."""
+        logger.info(
+            "ProductHunt scrape starting (days_lookback=%d, min_upvotes=%d, max_pages=%d, page_size=%d)",
+            self.days_lookback, self.min_upvotes, self.max_pages, self.page_size,
+        )
+        posted_after = (datetime.now(timezone.utc) - timedelta(days=self.days_lookback)).strftime(
+            "%Y-%m-%dT00:00:00Z"
+        )
+        results: List[Dict[str, Any]] = []
+        cursor: Optional[str] = None
+        total_nodes = 0
+
+        for page in range(1, self.max_pages + 1):
+            variables: Dict[str, Any] = {
+                "postedAfter": posted_after,
+                "first": self.page_size,
+            }
+            if cursor:
+                variables["after"] = cursor
+            data = self._graphql(POSTS_QUERY, variables)
+            posts_conn = data.get("posts") or {}
+            nodes = posts_conn.get("nodes") or []
+            page_info = posts_conn.get("pageInfo") or {}
+
+            page_matched = 0
+            for node in nodes:
+                if not isinstance(node, dict):
+                    continue
+                total_nodes += 1
+                company = self.parse_company(node)
+                if company:
+                    results.append(company)
+                    page_matched += 1
+
+            logger.debug("Page %d: %d nodes, %d matched filters", page, len(nodes), page_matched)
+
+            if not page_info.get("hasNextPage"):
+                break
+            cursor = page_info.get("endCursor")
+            if not cursor:
+                break
+        else:
+            logger.warning("ProductHunt hit max_pages limit (%d) – results may be incomplete", self.max_pages)
+
+        logger.info(
+            "ProductHunt scrape done: %d pages, %d total posts, %d matched filters, "
+            "%d API requests used",
+            page, total_nodes, len(results), self.request_count,
+        )
+        return results
