@@ -153,7 +153,17 @@ Edit `config/config.yaml`:
 - Set Google Sheet name
 - Adjust filters (batch lookback, min upvotes, etc.)
 
-### 4. Run Scrapers
+### 4. Test the Connection (optional)
+
+Verify Google Sheets access before running scrapers:
+
+```bash
+python scripts/test_sheets_connection.py
+```
+
+Ensure the spreadsheet has a worksheet (tab) named **Outreach Leads** (or match `sheet_name` in `config.yaml`). The script writes the expected column headers if the sheet is empty.
+
+### 5. Run Scrapers
 
 ```bash
 # One-time YC scrape (gets ~2000 companies)
@@ -171,12 +181,53 @@ python main.py --source all --dry-run
 
 **Rough expectations:** ~2k companies from an initial YC run; ~25–40 new rows per day from Product Hunt + HackerNews when running daily.
 
+### Before your first real run (production)
+
+- **Hacker News:** No API key needed — the scraper uses the public [Firebase API](https://github.com/HackerNews/API).
+- **Product Hunt:** Use `PRODUCTHUNT_CLIENT_ID` + `PRODUCTHUNT_CLIENT_SECRET` in `config/.env` (recommended; developer token often returns 401).
+- **Config:** `validation.check_url_reachable` is `false` by default so companies aren’t dropped when sites block or delay HEAD requests. `sectors.include` includes `Other` so unmapped sectors still pass.
+- Do a **dry run** first: `python main.py --source daily --dry-run`, then run without `--dry-run` to write to Sheets.
+
+### Optional: Email enrichment (Hunter)
+
+- Configure `HUNTER_API_KEY` in `config/.env`.
+- Enable enrichment in `config/config.yaml`:
+  - `enrichment.enabled: true`
+  - `enrichment.provider: hunter`
+- Recommended defaults are already included (cost cap + quality floor):
+  - `per_run_limit: 80`
+  - `min_score: 70`
+  - `accepted_verification_statuses: [valid, accept_all]`
+  - `require_last_name: true`
+
+### Recommended: Hunter Google Sheets add-on workflow
+
+For fastest operations, keep `enrichment.enabled: false` and enrich in-sheet with Hunter:
+
+1. Run scraper: `python main.py --source daily` (new rows come in as `Status=New`)
+2. Prepare helper columns once (or after each run): `python scripts/prepare_hunter_columns.py`
+   - Adds `HunterCompany` and `HunterDomain` columns for Finder mapping.
+   - Note: Product Hunt API website links are tracking redirects, so `HunterDomain` may be blank for many PH rows; use `HunterCompany` in Finder mapping.
+3. Prepare domain research links for `NeedsDomain` rows: `python scripts/prepare_domain_research_columns.py`
+   - Adds `DomainLookupQuery` and `DomainLookupURL` so a VA can quickly find and fill `HunterDomain`.
+4. Auto-triage statuses: `python scripts/update_hunter_triage_status.py`
+   - `NeedsDomain` -> missing domain
+   - `DomainReady` -> domain present, no email yet
+   - `Enriched` / `Verified` -> email pipeline progress
+5. In Google Sheets, run Hunter Finder/Verifier on `DomainReady` rows
+6. Set `Status=Enriched` for rows with acceptable email confidence
+7. Manually review and set `Status=Approved`
+8. In GMass, filter on `Status=Approved`
+
+Hunter add-on reference: [Hunter Google Sheets Add-on](https://help.hunter.io/en/articles/1885524-google-sheets-add-on#h_43e75e856d)
+
 ## Runbook
 
 **Where things live:**
 
 - **Logs:** `./logs/scraper.log` (path set in `config.yaml` → `logging.log_dir`)
 - **Backups:** `./backups/` (CSV written if Google Sheets write fails; path in `config.yaml` → `backup.backup_dir`)
+- **Run status file:** project-root `.last_run_status.json` (override with `MOLTBOT_STATUS_PATH`)
 - **Config:** `config/config.yaml`; secrets in `config/.env` (see `.env.example`)
 
 **Commands:**
@@ -326,9 +377,10 @@ pytest tests/test_scrapers.py
 
 **"Product Hunt API rejected the token" / "Product Hunt API 401"**
 
-- Ensure `PRODUCTHUNT_API_KEY` is set in `config/.env` (see `.env.example`).
-- Get or refresh your token at the [Product Hunt API dashboard](https://api.producthunt.com/v2/oauth/applications) (developer token).
-- If the error persists, create a new token and update `.env`; old tokens can be revoked.
+- Ensure `PRODUCTHUNT_API_KEY` is set in `config/.env` with **no space** after `=`.
+- In the [Product Hunt API dashboard](https://api.producthunt.com/v2/oauth/applications): use the **Developer Token** (create one under your app's "Developer Token" section), not the API Key or Secret.
+- If the dashboard lets you set scopes, include at least **public** (and **private** if you need private endpoints).
+- Run `python scripts/check_ph_token.py` to confirm the token is loaded and see the API response.
 
 **"No companies scraped from YC"**
 
@@ -368,6 +420,101 @@ See `SCHEMA.md` for complete field list and validation rules.
 ## License
 
 Private project - not open source.
+
+---
+
+## Dashboard (MVP UI)
+
+A lightweight read-only dashboard layered on top of the existing CLI pipeline.
+Google Sheets remains the source of truth — the dashboard reads from it.
+
+### What it does
+
+| Feature | Description |
+|---------|-------------|
+| **Status cards** | Company counts by Status, Source, Sector |
+| **Last run info** | Reads `.last_run_status.json` |
+| **Run button** | Trigger `daily` / `yc` / `all` scrapes from the UI |
+| **Company table** | Browse leads with search, status, source, sector filters |
+| **Log viewer** | Live-tail `logs/scraper.log` (auto-refreshes every 5s) |
+
+### Quick start
+
+```bash
+# 1. Install dashboard dependencies (one time)
+pip install -r requirements-frontend.txt
+
+# 2. Install frontend packages (one time)
+cd frontend && npm install && cd ..
+
+# 3. Build the frontend
+cd frontend && npm run build && cd ..
+
+# 4. Start the dashboard
+python run_dashboard.py
+# Open http://localhost:8000
+```
+
+### Development mode
+
+```bash
+# Terminal 1 — API with auto-reload
+python run_dashboard.py --dev
+
+# Terminal 2 — Vite dev server with HMR
+cd frontend && npm run dev
+# Open http://localhost:5173 (proxies /api to :8000)
+```
+
+### API auth (optional, recommended outside localhost)
+
+Set these in your `.env` (or process environment) before starting the dashboard:
+
+```bash
+# Protect dashboard API routes (/api/stats, /api/companies, /api/run, etc.)
+MOLTBOT_API_KEY=replace_with_a_long_random_secret
+
+# Optional: also require API key on /api/health
+MOLTBOT_PROTECT_HEALTH=false
+```
+
+When `MOLTBOT_API_KEY` is set, call protected endpoints with:
+
+```bash
+X-API-Key: <your key>
+```
+
+### Architecture
+
+```
+Browser  ──►  Vite (dev) or static files (prod)
+                │
+                ▼
+            FastAPI API  ──►  Google Sheets (read)
+               │                  │
+               ├─► POST /api/run  │  (triggers main.py in background thread)
+               ├─► GET /api/stats │  (counts from Sheet)
+               ├─► GET /api/companies  (paginated, filtered)
+               ├─► GET /api/logs  │  (tail scraper.log)
+               └─► GET /api/status   (reads .last_run_status.json)
+```
+
+### API endpoints
+
+| Method | Path | Description |
+|--------|------|-------------|
+| `GET` | `/api/health` | Health check (optionally protected by `MOLTBOT_PROTECT_HEALTH=true`) |
+| `GET` | `/api/stats` | Company counts by status/source/sector |
+| `GET` | `/api/status` | Last run status |
+| `GET` | `/api/companies` | List companies (query: `status`, `source`, `sector`, `search`, `limit`, `offset`) |
+| `GET` | `/api/logs?lines=150` | Tail the log file |
+| `POST` | `/api/run` | Start a pipeline run (body: `{"source": "daily", "dry_run": false}`) |
+| `GET` | `/api/run/status` | Check if a run is in progress |
+
+### Roadmap
+
+- **Phase 2**: Row review UI (edit domain/email inline, trigger Hunter from UI)
+- **Phase 3**: Auth, role-based access, analytics, campaign tracking
 
 ## Support
 

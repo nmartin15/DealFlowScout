@@ -11,7 +11,7 @@ import signal
 import sys
 import threading
 from dataclasses import dataclass, field
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Optional
 
 from utils.config import load_config, validate_environment
 from utils.logger import setup_logging, get_logger
@@ -30,6 +30,7 @@ from pipeline.normalizer import normalize_batch
 from pipeline.validator import validate_batch
 from pipeline.filters import apply_filters
 from pipeline.deduplicator import deduplicate
+from pipeline.enrichment import enrich_emails
 from writers.sheets_writer import SheetsWriter
 from writers.backup_writer import BackupWriter
 
@@ -39,11 +40,15 @@ from writers.backup_writer import BackupWriter
 # ---------------------------------------------------------------------------
 
 _shutdown_requested = threading.Event()
+_last_scraper_request_health: Dict[str, Dict[str, Any]] = {}
 
 
 def _signal_handler(signum: int, frame: Any) -> None:
     """Handle SIGINT/SIGTERM by setting a flag instead of raising immediately."""
-    sig_name = signal.Signals(signum).name
+    try:
+        sig_name = signal.Signals(signum).name
+    except (ValueError, AttributeError):
+        sig_name = str(signum)
     # Safe to call from signal handler (thread-safe Event)
     _shutdown_requested.set()
     # Use sys.stderr since logging may not be signal-safe
@@ -54,6 +59,32 @@ def _signal_handler(signum: int, frame: Any) -> None:
 def shutdown_requested() -> bool:
     """Check whether a graceful shutdown has been requested."""
     return _shutdown_requested.is_set()
+
+
+def _set_scraper_request_health(
+    source_key: str,
+    successful_requests: int,
+    failed_requests: int,
+) -> None:
+    """Store latest per-source request health for the current run."""
+    total_requests = successful_requests + failed_requests
+    failure_rate = (failed_requests / total_requests) if total_requests > 0 else 0.0
+    _last_scraper_request_health[source_key] = {
+        "successful_requests": successful_requests,
+        "failed_requests": failed_requests,
+        "total_requests": total_requests,
+        "failure_rate": round(failure_rate, 4),
+    }
+
+
+def _get_scraper_request_health(source_key: str) -> Dict[str, Any]:
+    """Get latest per-source request health."""
+    return dict(_last_scraper_request_health.get(source_key, {}))
+
+
+def _reset_scraper_request_health() -> None:
+    """Reset in-memory request health snapshot for a new run."""
+    _last_scraper_request_health.clear()
 
 
 def _install_signal_handlers() -> None:
@@ -72,6 +103,7 @@ class RunStats:
     companies_written: int = 0
     warnings_count: int = 0
     errors: List[str] = field(default_factory=list)
+    request_health: Dict[str, Dict[str, Any]] = field(default_factory=dict)
 
     def to_summary_dict(self, monitor_metrics: Dict[str, Any]) -> Dict[str, Any]:
         """Build the dict expected by send_daily_summary."""
@@ -82,6 +114,7 @@ class RunStats:
             "companies_written": self.companies_written,
             "dry_run": self.dry_run,
             "errors": self.errors,
+            "request_health": self.request_health,
             "warnings_count": self.warnings_count,
             "duration_seconds": monitor_metrics.get("duration_seconds"),
             "slow_run": monitor_metrics.get("slow_run", False),
@@ -114,6 +147,7 @@ def _finish_run(
         companies_written=stats.companies_written,
         warnings_count=stats.warnings_count,
         errors=stats.errors,
+        request_health=stats.request_health,
         duration_seconds=m.get("duration_seconds"),
         slow_run=m.get("slow_run", False),
         exit_code=exit_code,
@@ -180,11 +214,42 @@ def _run_scraper(source_key: str, config: Dict[str, Any]) -> List[Dict[str, Any]
     try:
         with scraper_cls(scraper_cfg) as scraper:
             companies = scraper.scrape()
+            success_requests = int(getattr(scraper, "request_count", 0) or 0)
+            failed_requests = int(getattr(scraper, "failed_request_count", 0) or 0)
+            total_requests = success_requests + failed_requests
+            _set_scraper_request_health(source_key, success_requests, failed_requests)
+            if total_requests > 0:
+                failure_rate = failed_requests / total_requests
+                max_failure_rate = (config.get("performance") or {}).get("max_failure_rate")
+                if max_failure_rate is not None:
+                    threshold = float(max_failure_rate)
+                    if failure_rate > threshold:
+                        raise ScraperError(
+                            (
+                                f"{source_key} request failure rate {failure_rate:.1%} "
+                                f"exceeded threshold {threshold:.1%}"
+                            ),
+                            detail=(
+                                f"{failed_requests} failed / {total_requests} total requests "
+                                f"({success_requests} successful)"
+                            ),
+                        )
+                if failed_requests > 0:
+                    logger.warning(
+                        "%s request health: %d successful, %d failed (%.1f%% failure rate)",
+                        source_key,
+                        success_requests,
+                        failed_requests,
+                        failure_rate * 100,
+                    )
     except ScraperFatalError as e:
         logger.error("%s scraper hit a fatal error (will not retry): %s", source_key, e)
         raise
     except ScraperError as e:
-        logger.warning("%s scraper failed (retryable): %s", source_key, e)
+        logger.warning(
+            "%s scraper failed (retryable): %s%s",
+            source_key, e, f" | {e.detail}" if getattr(e, "detail", None) else "",
+        )
         raise
     logger.info("%s scraped %d companies", source_key, len(companies))
     return companies
@@ -221,7 +286,7 @@ _SOURCE_SCRAPERS: Dict[str, List[str]] = {
 }
 
 
-def main() -> int:
+def main(argv: Optional[List[str]] = None) -> int:
     _install_signal_handlers()
 
     # Initialise Sentry early (no-op if SENTRY_DSN is not set)
@@ -231,7 +296,7 @@ def main() -> int:
     parser.add_argument("--source", choices=["yc", "daily", "all"], default="daily")
     parser.add_argument("--dry-run", action="store_true", help="Scrape and process but don't write to Sheets")
     parser.add_argument("--config", default=None, help="Path to config.yaml")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     # Tag Sentry events with run metadata
     set_sentry_tag("source", args.source)
@@ -257,6 +322,7 @@ def main() -> int:
             return 130
 
         # Run scrapers (check flag between each source)
+        _reset_scraper_request_health()
         companies: List[Dict[str, Any]] = []
         for scraper_key in _SOURCE_SCRAPERS.get(args.source, []):
             if shutdown_requested():
@@ -268,6 +334,7 @@ def main() -> int:
             except (ScraperFatalError, ScraperError) as e:
                 stats.errors.append(f"{scraper_key}: {e}")
                 stats.warnings_count += 1
+            stats.request_health[scraper_key] = _get_scraper_request_health(scraper_key)
         stats.companies_scraped = len(companies)
 
         if not companies:
@@ -342,6 +409,23 @@ def main() -> int:
             logger.info("Nothing new to write")
             _finish_run(monitor, config, stats, logger=logger)
             return 0
+
+        # Optional enrichment stage (e.g., Hunter) before writing
+        enrichment_stats = enrich_emails(unique_new, config)
+        if config.get("enrichment", {}).get("enabled", False):
+            logger.info(
+                "Email enrichment: attempted=%d enriched=%d skipped_no_name=%d "
+                "skipped_no_domain=%d skipped_has_email=%d skipped_budget=%d errors=%d",
+                enrichment_stats.attempted,
+                enrichment_stats.enriched,
+                enrichment_stats.skipped_no_name,
+                enrichment_stats.skipped_no_domain,
+                enrichment_stats.skipped_already_has_email,
+                enrichment_stats.skipped_budget,
+                enrichment_stats.errors,
+            )
+            if enrichment_stats.errors:
+                stats.warnings_count += 1
 
         # --- Checkpoint: final guard before Sheets write ---
         if shutdown_requested():
@@ -422,8 +506,12 @@ def main() -> int:
         capture_exception(e)
         try:
             send_critical_alert("Scraper run failed", str(e))
-        except Exception:
-            pass
+        except Exception as alert_err:
+            log.error(
+                "Failed to send critical alert for run failure: %s: %s",
+                type(alert_err).__name__,
+                alert_err,
+            )
         # Write status file even on unhandled failure
         write_status_file(
             status="failure",

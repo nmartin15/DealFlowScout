@@ -124,7 +124,12 @@ class TestFinishRun:
         monitor = MagicMock()
         monitor.finish.return_value = {"duration_seconds": 2.5, "slow_run": False}
         config = {"alerts": {}}
-        stats = RunStats(source="yc", companies_scraped=10, companies_written=8)
+        stats = RunStats(
+            source="yc",
+            companies_scraped=10,
+            companies_written=8,
+            request_health={"yc": {"failed_requests": 1, "total_requests": 20}},
+        )
 
         _finish_run(monitor, config, stats)
 
@@ -134,6 +139,7 @@ class TestFinishRun:
         assert call_kwargs["source"] == "yc"
         assert call_kwargs["companies_scraped"] == 10
         assert call_kwargs["companies_written"] == 8
+        assert call_kwargs["request_health"]["yc"]["failed_requests"] == 1
 
     @patch("main.write_status_file")
     @patch("main.send_critical_alert")

@@ -39,6 +39,7 @@ def test_normalize_url():
     assert normalize_url("https://Acme.com/") == "https://acme.com"
     assert normalize_url("http://www.foo.com") == "http://foo.com"
     assert normalize_url("foo.com") == "https://foo.com"
+    assert normalize_url("https://foo.com/path?q=1") == "https://foo.com/path?q=1"
     assert normalize_url("") == ""
     assert normalize_url(None) == ""
 
@@ -87,6 +88,14 @@ def test_normalize_single_name_founder(minimal_company):
     raw = {**minimal_company, "founder_names": "hnuser"}
     out = normalize(raw)
     assert out["first_name"] == "hnuser"
+    assert out["last_name"] == ""
+
+
+def test_normalize_redacted_founders_are_removed_with_company_fallback(minimal_company):
+    raw = {**minimal_company, "company_name": "Matchable", "founder_names": "[REDACTED], [REDACTED]"}
+    out = normalize(raw)
+    assert out["founder_names"] == ""
+    assert out["first_name"] == "Matchable"
     assert out["last_name"] == ""
 
 
@@ -314,3 +323,18 @@ def test_deduplicate_empty_existing():
     new = [{"website_url": "https://foo.com", "company_name": "Foo"}]
     result = deduplicate(new, [], {})
     assert len(result) == 1
+
+
+def test_deduplicate_producthunt_by_name_when_urls_change():
+    existing = [{
+        "source": "ProductHunt",
+        "website_url": "https://producthunt.com",
+        "company_name": "Happycapy",
+    }]
+    new = [{
+        "source": "ProductHunt",
+        "website_url": "https://producthunt.com/r/xyz123?utm=api",
+        "company_name": "Happycapy",
+    }]
+    result = deduplicate(new, existing, {})
+    assert len(result) == 0

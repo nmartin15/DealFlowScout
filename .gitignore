@@ -27,9 +27,10 @@ logs/
 backups/
 *.csv
 
-# Runtime status
+# Runtime status & data
 .last_run_status.json
 .last_run_status.tmp
+data/
 
 # OS
 .DS_Store
@@ -40,6 +41,11 @@ Thumbs.db
 .mypy_cache/
 .coverage
 htmlcov/
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
 
 # Distribution
 dist/

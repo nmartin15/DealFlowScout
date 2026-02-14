@@ -1,7 +1,11 @@
 """
 Product Hunt scraper via GraphQL API. Fetches recent posts, filters by min upvotes
 and optional topics, maps to canonical schema.
-Requires PRODUCTHUNT_API_KEY in .env (see config sources.producthunt.api_key_env_var).
+
+Auth (use one in config/.env):
+  - PRODUCTHUNT_API_KEY = developer token from dashboard (if it works for you), or
+  - PRODUCTHUNT_CLIENT_ID + PRODUCTHUNT_CLIENT_SECRET = API Key + Secret from dashboard;
+    we exchange them for an access token via OAuth client_credentials (recommended).
 """
 import logging
 from datetime import datetime, timezone, timedelta
@@ -15,10 +19,11 @@ from pipeline.sector_mapping import map_keywords_to_sector
 
 logger = logging.getLogger(__name__)
 
-# Hint shown when API key is missing or invalid
+PH_TOKEN_URL = "https://api.producthunt.com/v2/oauth/token"
 PH_API_KEY_HINT = (
-    "Check PRODUCTHUNT_API_KEY in config/.env and that the token is valid "
-    "in the Product Hunt API dashboard (https://api.producthunt.com/v2/oauth/applications)."
+    "In config/.env set either PRODUCTHUNT_API_KEY (developer token) or "
+    "PRODUCTHUNT_CLIENT_ID + PRODUCTHUNT_CLIENT_SECRET (API Key + Secret from "
+    "https://api.producthunt.com/v2/oauth/applications)."
 )
 
 
@@ -77,12 +82,41 @@ class ProductHuntScraper(BaseScraper):
         self.config = config or {}
         self.api_url = (self.config.get("api_url") or "https://api.producthunt.com/v2/api/graphql").rstrip("/")
         env_var = self.config.get("api_key_env_var") or "PRODUCTHUNT_API_KEY"
-        self._api_key: Optional[str] = get_env_for_key(env_var)
+        self._api_key = (get_env_for_key(env_var) or "").strip()
+        if not self._api_key:
+            self._api_key = self._get_token_via_client_credentials()
         filters = self.config.get("filters") or {}
         self.min_upvotes = int(filters.get("min_upvotes", 50))
         self.days_lookback = int(self.config.get("days_lookback", 7))
         self.max_pages = int(self.config.get("max_pages", 20))
         self.page_size = int(self.config.get("page_size", 50))
+
+    def _get_token_via_client_credentials(self) -> Optional[str]:
+        """Exchange client_id + client_secret for an access token (OAuth client_credentials)."""
+        client_id = (get_env_for_key("PRODUCTHUNT_CLIENT_ID") or "").strip()
+        client_secret = (get_env_for_key("PRODUCTHUNT_CLIENT_SECRET") or "").strip()
+        if not client_id or not client_secret:
+            return None
+        try:
+            resp = requests.post(
+                PH_TOKEN_URL,
+                json={
+                    "client_id": client_id,
+                    "client_secret": client_secret,
+                    "grant_type": "client_credentials",
+                },
+                headers={"Accept": "application/json", "Content-Type": "application/json"},
+                timeout=15,
+            )
+            resp.raise_for_status()
+            data = resp.json()
+            token = (data.get("access_token") or "").strip()
+            if token:
+                logger.debug("Product Hunt: obtained access token via client_credentials")
+            return token or None
+        except Exception as e:
+            logger.warning("Product Hunt client_credentials token exchange failed: %s", e)
+            return None
 
     def _graphql(self, query: str, variables: Optional[Dict[str, Any]] = None) -> Any:
         """Send GraphQL request. Raises on failure or API errors."""
@@ -139,9 +173,17 @@ class ProductHuntScraper(BaseScraper):
 
         makers = raw_data.get("makers") or []
         if isinstance(makers, list):
-            founder_names = ", ".join(
-                m.get("name", "").strip() for m in makers if isinstance(m, dict) and m.get("name")
-            )
+            names: List[str] = []
+            for m in makers:
+                if not isinstance(m, dict):
+                    continue
+                raw_name = (m.get("name") or "").strip()
+                if not raw_name:
+                    continue
+                if raw_name.lower() in {"[redacted]", "redacted"}:
+                    continue
+                names.append(raw_name)
+            founder_names = ", ".join(names)
         else:
             founder_names = ""
 

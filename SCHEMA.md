@@ -131,8 +131,14 @@ Internally, company dicts use **snake_case** Python keys. The `COLUMN_MAP` in `p
 
 #### `Status` (required)
 - Default: `"New"` (set by scraper)
-- Updated by user: `"Approved"`, `"Sent"`, `"Replied"`, `"Passed"`, etc.
-- Used for GMass row filtering: `Status=Approved` (only email approved leads)
+- Recommended workflow:
+  - `"New"`: freshly scraped, no verified email yet
+  - `"NeedsDomain"`: domain missing (common for Product Hunt redirect links)
+  - `"DomainReady"`: domain present, ready for Finder
+  - `"Enriched"`: email found/verified (e.g. via Hunter Google Sheets add-on)
+  - `"Approved"`: manually reviewed and ready for GMass send
+- Additional user states are allowed: `"Sent"`, `"Replied"`, `"Passed"`, etc.
+- Used for GMass row filtering: `Status=Approved` (only approved leads are emailed)
 
 #### `Notes`
 - User-editable notes field, empty on scrape

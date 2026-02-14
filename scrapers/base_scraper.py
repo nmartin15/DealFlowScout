@@ -44,6 +44,7 @@ class BaseScraper(ABC):
 
         # Per-run rate limiting
         self._request_count: int = 0
+        self._failed_request_count: int = 0
         self._max_requests_per_run: int = int(
             self.config.get("max_requests_per_run", 0)
         )
@@ -70,6 +71,24 @@ class BaseScraper(ABC):
     def request_count(self) -> int:
         """Number of successful HTTP requests made so far in this run."""
         return self._request_count
+
+    @property
+    def failed_request_count(self) -> int:
+        """Number of requests that still failed after retries in this run."""
+        return self._failed_request_count
+
+    @property
+    def total_request_count(self) -> int:
+        """Total completed requests in this run (success + failed)."""
+        return self._request_count + self._failed_request_count
+
+    @property
+    def request_failure_rate(self) -> float:
+        """Failure rate across completed requests (0.0 when no requests yet)."""
+        total = self.total_request_count
+        if total <= 0:
+            return 0.0
+        return self._failed_request_count / total
 
     def _fetch(
         self,
@@ -117,6 +136,7 @@ class BaseScraper(ABC):
             except requests.HTTPError as e:
                 status = e.response.status_code if e.response is not None else 0
                 if status in (401, 403):
+                    self._failed_request_count += 1
                     raise ScraperFatalError(
                         f"Non-retryable HTTP {status} for {url}",
                         detail=str(e),
@@ -130,6 +150,7 @@ class BaseScraper(ABC):
                 if attempt < self.retry_attempts - 1:
                     wait = self.retry_backoff_factor ** attempt
                     time.sleep(wait)
+        self._failed_request_count += 1
         raise ScraperError(
             f"Request to {url} failed after {self.retry_attempts} retries",
             detail=str(last_error),

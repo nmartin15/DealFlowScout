@@ -190,6 +190,23 @@ class TestWriteStatusFile:
         assert data["dry_run"] is True
         assert data["slow_run"] is True
 
+    def test_request_health_included(self, tmp_path):
+        out = write_status_file(
+            status="success",
+            request_health={
+                "hackernews": {
+                    "successful_requests": 95,
+                    "failed_requests": 5,
+                    "total_requests": 100,
+                    "failure_rate": 0.05,
+                }
+            },
+            path=str(tmp_path / "status.json"),
+        )
+        data = json.loads(out.read_text(encoding="utf-8"))
+        assert "request_health" in data
+        assert data["request_health"]["hackernews"]["failed_requests"] == 5
+
 
 # ---------------------------------------------------------------------------
 # normalize_url edge cases

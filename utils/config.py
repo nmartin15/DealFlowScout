@@ -64,6 +64,7 @@ _SECTION_SCHEMA: Dict[str, Dict[str, Any]] = {
         "required": False,
         "keys": {
             "credentials_path",
+            "spreadsheet_id",
             "spreadsheet_name",
             "sheet_name",
             "batch_write_size",
@@ -140,6 +141,24 @@ _SECTION_SCHEMA: Dict[str, Dict[str, Any]] = {
             "enabled",
             "backup_dir",
             "retention_days",
+        },
+    },
+    "enrichment": {
+        "type": dict,
+        "required": False,
+        "keys": {
+            "enabled",
+            "provider",
+            "api_key_env_var",
+            "per_run_limit",
+            "min_score",
+            "accepted_verification_statuses",
+            "require_last_name",
+            "allow_domain_search_fallback",
+            "timeout_seconds",
+            "max_retries",
+            "daily_limit",
+            "budget_file",
         },
     },
 }
@@ -330,16 +349,19 @@ def validate_environment(config: dict) -> None:
     """
     missing: List[str] = []
 
-    # -- Product Hunt API key (required when PH scraper is enabled) ----------
+    # -- Product Hunt (required when PH scraper is enabled) ------------------
+    # Accept either PRODUCTHUNT_API_KEY (developer token) or PRODUCTHUNT_CLIENT_ID + PRODUCTHUNT_CLIENT_SECRET
     sources = config.get("sources") or {}
     ph = sources.get("producthunt") or {}
     if ph.get("enabled", True):
-        env_var = ph.get("api_key_env_var") or "PRODUCTHUNT_API_KEY"
-        if not os.getenv(env_var):
+        has_key = bool((os.getenv(ph.get("api_key_env_var") or "PRODUCTHUNT_API_KEY") or "").strip())
+        has_client = bool((os.getenv("PRODUCTHUNT_CLIENT_ID") or "").strip()) and bool(
+            (os.getenv("PRODUCTHUNT_CLIENT_SECRET") or "").strip()
+        )
+        if not has_key and not has_client:
             missing.append(
-                f"{env_var}  (required by Product Hunt scraper — "
-                f"set it in config/.env or disable the scraper with "
-                f"sources.producthunt.enabled: false)"
+                "Product Hunt: set PRODUCTHUNT_API_KEY (developer token) OR "
+                "PRODUCTHUNT_CLIENT_ID + PRODUCTHUNT_CLIENT_SECRET (API Key + Secret from dashboard) in config/.env"
             )
 
     # -- SMTP credentials (required when alerts are enabled) -----------------
@@ -359,6 +381,17 @@ def validate_environment(config: dict) -> None:
                 f"enabled; set it in config/.env or disable alerts with "
                 f"alerts.enabled: false)"
             )
+
+    # -- Enrichment credentials (required when enrichment is enabled) ---------
+    enrichment = config.get("enrichment") or {}
+    if enrichment.get("enabled", False):
+        provider = (enrichment.get("provider") or "hunter").strip().lower()
+        if provider == "hunter":
+            env_var = enrichment.get("api_key_env_var") or "HUNTER_API_KEY"
+            if not (os.getenv(env_var) or "").strip():
+                missing.append(
+                    f"{env_var}  (required when enrichment.enabled=true and provider=hunter)"
+                )
 
     if missing:
         from utils.exceptions import ConfigError
@@ -403,15 +436,16 @@ def load_config(
     config_path = config_path or DEFAULT_CONFIG_PATH
     env_path = env_path or DEFAULT_ENV_PATH
 
-    # Load .env first so env vars are available (optional file)
-    env_file = Path(env_path)
-    if env_file.is_file():
-        load_dotenv(env_file, override=override_env)
-    # If .env missing, continue; secrets will be missing until user adds them
-
     config_file = Path(config_path)
     if not config_file.is_file():
         raise FileNotFoundError(f"Config file not found: {config_path}")
+
+    # Load .env from same dir as config (e.g. config/.env) so it's found regardless of cwd
+    env_file = config_file.parent / Path(env_path).name
+    if not env_file.is_file():
+        env_file = Path(env_path)  # fallback: relative to cwd
+    if env_file.is_file():
+        load_dotenv(env_file, override=override_env)
 
     with open(config_file, "r", encoding="utf-8") as f:
         _config = yaml.safe_load(f)

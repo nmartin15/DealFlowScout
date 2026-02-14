@@ -476,7 +476,9 @@ class TestValidateEnvironment:
         }
         with patch.dict(os.environ, {}, clear=False):
             os.environ.pop("PH_KEY_MISSING", None)
-            with pytest.raises(ConfigError, match="PH_KEY_MISSING"):
+            os.environ.pop("PRODUCTHUNT_CLIENT_ID", None)
+            os.environ.pop("PRODUCTHUNT_CLIENT_SECRET", None)
+            with pytest.raises(ConfigError, match="Product Hunt"):
                 validate_environment(config)
 
     def test_disabled_ph_skips_api_key_check(self):
@@ -533,14 +535,15 @@ class TestValidateEnvironment:
                 "smtp_pass_env_var": "MISSING_SMTP_P",
             },
         }
-        for v in ("MISSING_PH", "MISSING_SMTP_U", "MISSING_SMTP_P"):
+        for v in ("MISSING_PH", "MISSING_SMTP_U", "MISSING_SMTP_P",
+                   "PRODUCTHUNT_CLIENT_ID", "PRODUCTHUNT_CLIENT_SECRET"):
             os.environ.pop(v, None)
 
         with pytest.raises(ConfigError) as exc_info:
             validate_environment(config)
 
         msg = str(exc_info.value)
-        assert "MISSING_PH" in msg
+        assert "Product Hunt" in msg or "PRODUCTHUNT" in msg
         assert "MISSING_SMTP_U" in msg
         assert "MISSING_SMTP_P" in msg
 
@@ -550,7 +553,8 @@ class TestValidateEnvironment:
             "sources": {"producthunt": {"enabled": True}},
             "alerts": {"enabled": True},
         }
-        for v in ("PRODUCTHUNT_API_KEY", "SMTP_USER", "SMTP_PASS"):
+        for v in ("PRODUCTHUNT_API_KEY", "PRODUCTHUNT_CLIENT_ID",
+                   "PRODUCTHUNT_CLIENT_SECRET", "SMTP_USER", "SMTP_PASS"):
             os.environ.pop(v, None)
 
         with pytest.raises(ConfigError) as exc_info:
@@ -563,8 +567,9 @@ class TestValidateEnvironment:
 
     def test_empty_config_still_requires_ph_key(self):
         """Empty config defaults PH to enabled, so PRODUCTHUNT_API_KEY is required."""
-        os.environ.pop("PRODUCTHUNT_API_KEY", None)
-        with pytest.raises(ConfigError, match="PRODUCTHUNT_API_KEY"):
+        for v in ("PRODUCTHUNT_API_KEY", "PRODUCTHUNT_CLIENT_ID", "PRODUCTHUNT_CLIENT_SECRET"):
+            os.environ.pop(v, None)
+        with pytest.raises(ConfigError, match="Product Hunt"):
             validate_environment({})
 
     def test_all_disabled_passes(self):
@@ -577,14 +582,16 @@ class TestValidateEnvironment:
 
     def test_empty_sources_still_requires_ph_key(self):
         """Sources section present but empty → PH defaults to enabled → key required."""
-        os.environ.pop("PRODUCTHUNT_API_KEY", None)
+        for v in ("PRODUCTHUNT_API_KEY", "PRODUCTHUNT_CLIENT_ID", "PRODUCTHUNT_CLIENT_SECRET"):
+            os.environ.pop(v, None)
         config = {"sources": {}}
-        with pytest.raises(ConfigError, match="PRODUCTHUNT_API_KEY"):
+        with pytest.raises(ConfigError, match="Product Hunt"):
             validate_environment(config)
 
     def test_error_message_includes_env_example_hint(self):
         """Error message should reference config/.env.example for guidance."""
-        os.environ.pop("PRODUCTHUNT_API_KEY", None)
+        for v in ("PRODUCTHUNT_API_KEY", "PRODUCTHUNT_CLIENT_ID", "PRODUCTHUNT_CLIENT_SECRET"):
+            os.environ.pop(v, None)
         with pytest.raises(ConfigError) as exc_info:
             validate_environment({})
 
@@ -600,23 +607,25 @@ class TestValidateEnvironment:
                 "smtp_pass_env_var": "MISS_C",
             },
         }
-        for v in ("MISS_A", "MISS_B", "MISS_C"):
+        for v in ("MISS_A", "MISS_B", "MISS_C",
+                   "PRODUCTHUNT_CLIENT_ID", "PRODUCTHUNT_CLIENT_SECRET"):
             os.environ.pop(v, None)
 
         with pytest.raises(ConfigError) as exc_info:
             validate_environment(config)
 
         detail = exc_info.value.detail
-        assert "MISS_A" in detail
+        assert "Product Hunt" in detail or "PRODUCTHUNT" in detail
         assert "MISS_B" in detail
         assert "MISS_C" in detail
         assert ";" in detail  # semicolon-joined
 
     def test_sources_none_still_requires_ph_key(self):
         """sources set to None → defaults to {} → PH defaults enabled."""
-        os.environ.pop("PRODUCTHUNT_API_KEY", None)
+        for v in ("PRODUCTHUNT_API_KEY", "PRODUCTHUNT_CLIENT_ID", "PRODUCTHUNT_CLIENT_SECRET"):
+            os.environ.pop(v, None)
         config = {"sources": None}
-        with pytest.raises(ConfigError, match="PRODUCTHUNT_API_KEY"):
+        with pytest.raises(ConfigError, match="Product Hunt"):
             validate_environment(config)
 
     def test_alerts_none_skips_smtp_check(self):

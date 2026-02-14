@@ -4,6 +4,7 @@ Used by main.py to log run time and include in daily summary; can alert if run e
 The status file (.last_run_status.json) provides simple operational observability.
 """
 import json
+import os
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -72,7 +73,25 @@ class RunMonitor:
 # Last-run status file
 # ---------------------------------------------------------------------------
 
-DEFAULT_STATUS_PATH = ".last_run_status.json"
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_STATUS_PATH = str(PROJECT_ROOT / ".last_run_status.json")
+
+
+def get_status_file_path(path: Optional[str] = None) -> Path:
+    """
+    Resolve status file path consistently across CLI/API processes.
+
+    Priority:
+      1) explicit ``path`` argument
+      2) ``MOLTBOT_STATUS_PATH`` environment variable
+      3) project-root default ``.last_run_status.json``
+    """
+    if path:
+        return Path(path)
+    env_path = (os.getenv("MOLTBOT_STATUS_PATH") or "").strip()
+    if env_path:
+        return Path(env_path)
+    return Path(DEFAULT_STATUS_PATH)
 
 
 def write_status_file(
@@ -85,6 +104,7 @@ def write_status_file(
     companies_written: int = 0,
     warnings_count: int = 0,
     errors: Optional[List[str]] = None,
+    request_health: Optional[Dict[str, Dict[str, Any]]] = None,
     duration_seconds: Optional[float] = None,
     slow_run: bool = False,
     exit_code: int = 0,
@@ -103,7 +123,8 @@ def write_status_file(
     Returns:
         Path to the written file.
     """
-    out_path = Path(path or DEFAULT_STATUS_PATH)
+    out_path = get_status_file_path(path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
     payload: Dict[str, Any] = {
         "timestamp_utc": datetime.now(timezone.utc).isoformat(),
         "status": status,
@@ -115,6 +136,7 @@ def write_status_file(
         "companies_written": companies_written,
         "warnings_count": warnings_count,
         "errors": (errors or [])[:50],  # cap at 50 to keep file small
+        "request_health": request_health or {},
     }
     if duration_seconds is not None:
         payload["duration_seconds"] = round(duration_seconds, 2)

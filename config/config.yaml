@@ -25,6 +25,7 @@ sectors:
     - Mining
     - B2B SaaS
     - Developer Tools
+    - Other   # companies that don't map to a specific sector (e.g. from PH topics)
 
   # Sectors to explicitly exclude (even if matched by tags)
   exclude:
@@ -92,8 +93,8 @@ sources:
   producthunt:
     enabled: true
     api_url: "https://api.producthunt.com/v2/api/graphql"
-    api_key_env_var: "PRODUCTHUNT_API_KEY"  # Read from .env
-    timeout_seconds: 15
+    api_key_env_var: "PRODUCTHUNT_API_KEY"  # Read from .env (or use CLIENT_ID+CLIENT_SECRET)
+    timeout_seconds: 25   # GraphQL can be slow; increase if you see timeout after retries
     retry_attempts: 3
     retry_backoff_factor: 2
 
@@ -140,13 +141,22 @@ sources:
         - "Show HN"
         - "Launch HN"
         - "YC"
+        - "startup"
+        - "launched"
         - "fundraising"
         - "raising"
         - "seed round"
+        - "series a"
+        - "pre-seed"
         - "looking for investors"
         - "just launched"
+        - "open source"
+        - "I built"
+        - "we built"
+        - "side project"
+        - "beta"
 
-      min_score: 10           # Minimum HN score (upvotes)
+      min_score: 5            # Minimum HN score (upvotes) — lowered from 10 for wider net
 
 # ------------------------------
 # Google Sheets Configuration
@@ -166,7 +176,12 @@ google_sheets:
   # Path to service account credentials
   credentials_path: "./config/credentials.json"
 
-  # Spreadsheet and sheet names
+  # Spreadsheet: use spreadsheet_id to target the exact sheet (recommended).
+  # Get the ID from your sheet URL: https://docs.google.com/spreadsheets/d/<SPREADSHEET_ID>/edit
+  # If unset, we open by spreadsheet_name; if you have multiple sheets with the same name, set this.
+  spreadsheet_id: "1tJmoR18Yuyf2_ShnyLmJkpvMWrG_pzpxHVVCLJS7Vqo"  # pinned exact spreadsheet
+
+  # Spreadsheet and sheet names (used when spreadsheet_id is not set)
   spreadsheet_name: "Deal Flow Pipeline"
   sheet_name: "Outreach Leads"
 
@@ -196,8 +211,8 @@ deduplication:
 # Validation Settings
 # ------------------------------
 validation:
-  # URL validation
-  check_url_reachable: true     # HTTP HEAD to verify URL works
+  # URL validation: set false for prod so we don't drop companies when sites block HEAD or are slow
+  check_url_reachable: false
   url_timeout_seconds: 5
   url_max_workers: 10           # Concurrent threads for URL checks (avoids serial bottleneck)
 
@@ -232,7 +247,8 @@ logging:
 # ------------------------------
 alerts:
   # Email settings: set in config below or via .env for privacy
-  enabled: true
+  # Set to true and add SMTP_USER/SMTP_PASS to config/.env for email alerts
+  enabled: false
   email_to: ""                        # Or set ALERT_EMAIL_TO in .env
   email_from: ""                      # Or set ALERT_EMAIL_FROM in .env (defaults to SMTP_USER)
   email_to_env_var: "ALERT_EMAIL_TO"  # If set, overrides email_to
@@ -259,9 +275,9 @@ performance:
   # Scraping timeouts
   max_scrape_duration_minutes: 15     # Alert if scrape takes longer
 
-  # Failure thresholds
-  max_failure_rate: 0.20              # Alert if >20% of requests fail
-  failure_rate_window_days: 3         # Calculate rate over 3 days
+  # Per-source request failure threshold (failed / (successful + failed)).
+  # If exceeded, that scraper is treated as failed for the run.
+  max_failure_rate: 0.20
 
 # ------------------------------
 # Backup Settings
@@ -275,3 +291,24 @@ backup:
   retention_days: 90                  # Keep backups for 90 days
   # If Sheets write fails, data is saved to CSV.  Upload manually to Sheets
   # from the backup file (see backups/ directory).
+
+# ------------------------------
+# Email Enrichment (Optional)
+# ------------------------------
+enrichment:
+  enabled: false                    # set true after adding HUNTER_API_KEY in config/.env
+  provider: "hunter"
+  api_key_env_var: "HUNTER_API_KEY"
+  per_run_limit: 80                     # Cost cap per run (Hunter requests)
+  min_score: 70                         # 0-100 confidence floor
+  accepted_verification_statuses:
+    - valid
+    - accept_all
+  require_last_name: true               # Better precision; lower hit rate
+  allow_domain_search_fallback: false   # Keep quality high; set true for more hits
+  timeout_seconds: 12
+  max_retries: 3                        # Retry transient Hunter API failures (429, 5xx, timeouts)
+
+  # Global daily budget tracking (persists across runs via JSON file)
+  daily_limit: 0                        # 0 = no global daily limit; set e.g. 500 for Hunter free tier
+  budget_file: "./data/hunter_budget.json"  # Tracks usage across runs; resets daily

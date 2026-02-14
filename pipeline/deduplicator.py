@@ -66,12 +66,22 @@ def deduplicate(
 
     existing_urls = _url_set(existing_companies)
     existing_names = [c.get("company_name") for c in existing_companies if c.get("company_name")]
+    existing_ph_names = {
+        _normalize_name(c.get("company_name"))
+        for c in existing_companies
+        if _normalize_name(c.get("company_name")) and (c.get("source") == "ProductHunt")
+    }
 
     result: List[Dict[str, Any]] = []
     for c in new_companies:
         url = normalize_url(c.get("website_url"))
         if not url:
             continue
+        # Product Hunt links are often tracking redirects; prefer exact name dedupe for PH rows.
+        if c.get("source") == "ProductHunt":
+            n = _normalize_name(c.get("company_name"))
+            if n and n in existing_ph_names:
+                continue
         if url in existing_urls:
             continue
         if fuzzy_enabled and existing_names and fuzzy_threshold > 0:
@@ -81,4 +91,6 @@ def deduplicate(
         existing_urls.add(url)  # within-batch dedupe: skip later rows with same URL
         if c.get("company_name"):
             existing_names.append(c.get("company_name"))
+            if c.get("source") == "ProductHunt":
+                existing_ph_names.add(_normalize_name(c.get("company_name")))
     return result

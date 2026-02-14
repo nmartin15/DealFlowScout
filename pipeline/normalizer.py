@@ -94,6 +94,26 @@ def split_founder_name(founder_names: Optional[str]) -> Tuple[str, str]:
     return (first, last)
 
 
+def _is_redacted_name(value: str) -> bool:
+    """True when a name is an API redaction placeholder like [REDACTED]."""
+    v = (value or "").strip().lower()
+    if not v:
+        return False
+    return v in {"[redacted]", "redacted"}
+
+
+def _sanitize_founder_names(founder_names: Any) -> str:
+    """
+    Remove redacted placeholders from founder_names.
+    Example: "[REDACTED], Alice" -> "Alice"
+    """
+    if not isinstance(founder_names, str):
+        return ""
+    parts = [p.strip() for p in founder_names.split(",") if p and p.strip()]
+    clean = [p for p in parts if not _is_redacted_name(p)]
+    return ", ".join(clean)
+
+
 def flatten_social_signals(signals: Any) -> Tuple[Any, Any]:
     """
     Extract (upvotes, comments) from social_signals dict.
@@ -137,7 +157,11 @@ def normalize(company: Dict[str, Any], max_description_length: int = 500) -> Dic
 
     # Split founder names for GMass personalization
     founder_names_raw = company.get("founder_names")
-    first_name, last_name = split_founder_name(founder_names_raw)
+    founder_names_clean = _sanitize_founder_names(founder_names_raw)
+    first_name, last_name = split_founder_name(founder_names_clean)
+    # If founders were present but fully redacted, fall back to company token.
+    if not first_name and founder_names_raw and company_name:
+        first_name = company_name.split()[0]
 
     # Flatten social signals into separate columns for GMass merge fields
     upvotes, comments = flatten_social_signals(company.get("social_signals"))
@@ -156,7 +180,7 @@ def normalize(company: Dict[str, Any], max_description_length: int = 500) -> Dic
         "last_name": last_name,
         "stage": company.get("stage"),
         "location": company.get("location"),
-        "founder_names": founder_names_raw if isinstance(founder_names_raw, str) else (founder_names_raw or ""),
+        "founder_names": founder_names_clean,
         "team_size": company.get("team_size"),
         "batch": company.get("batch"),
         "launch_date": company.get("launch_date"),

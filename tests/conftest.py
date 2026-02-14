@@ -4,8 +4,42 @@ Shared pytest fixtures for the MoltBot test suite.
 Provides reusable company dicts, config dicts, and scraper configs so tests
 don't duplicate the same boilerplate data.
 """
+import os
+
 import pytest
 from typing import Any, Dict
+
+
+# ---------------------------------------------------------------------------
+# Environment variable isolation
+# ---------------------------------------------------------------------------
+# load_config() calls load_dotenv() which injects vars from config/.env into
+# os.environ permanently.  Without isolation, credentials leak across tests
+# and cause spurious failures in TestValidateEnvironment and friends.
+# ---------------------------------------------------------------------------
+
+@pytest.fixture(autouse=True)
+def _isolate_env():
+    """Snapshot os.environ before each test and restore it afterward.
+
+    This prevents load_dotenv() side-effects (or any direct os.environ
+    mutations) from leaking between tests.
+    """
+    snapshot = os.environ.copy()
+    yield
+    # Restore: remove any keys that were added, revert any that were changed
+    os.environ.clear()
+    os.environ.update(snapshot)
+
+
+@pytest.fixture(autouse=True)
+def _reset_config_cache():
+    """Reset the cached config singleton between tests so load_config()
+    doesn't return stale state from a prior test."""
+    import utils.config as config_mod
+    original = config_mod._config
+    yield
+    config_mod._config = original
 
 
 # ---------------------------------------------------------------------------

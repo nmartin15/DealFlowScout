@@ -8,6 +8,7 @@ normalize → validate → filter.
 All scraper classes and pipeline functions are mocked so these tests
 verify orchestration logic, not individual scraper/pipeline behaviour.
 """
+import logging
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -248,6 +249,59 @@ class TestRunScraperErrorReRaising:
             _run_scraper("hackernews", config)
 
         mock_instance.__exit__.assert_called_once()
+
+    @patch("scrapers.hackernews_scraper.HackerNewsScraper", autospec=False)
+    def test_retryable_error_logs_detail(self, MockCls, caplog):
+        """Retryable scraper failures should include exception detail in the warning log."""
+        mock_instance = MagicMock()
+        mock_instance.scrape.side_effect = ScraperError("timeout", detail="read timed out")
+        mock_instance.__enter__ = MagicMock(return_value=mock_instance)
+        mock_instance.__exit__ = MagicMock(return_value=False)
+        MockCls.return_value = mock_instance
+
+        config = {"sources": {"hackernews": {"enabled": True}}}
+        with caplog.at_level(logging.WARNING):
+            with pytest.raises(ScraperError):
+                _run_scraper("hackernews", config)
+
+        assert "retryable" in caplog.text
+        assert "read timed out" in caplog.text
+
+    @patch("scrapers.hackernews_scraper.HackerNewsScraper", autospec=False)
+    def test_request_failure_rate_above_threshold_raises_scraper_error(self, MockCls):
+        """Excessive request failures should fail that scraper run."""
+        mock_instance = MagicMock()
+        mock_instance.scrape.return_value = [{"company_name": "A"}]
+        mock_instance.request_count = 3
+        mock_instance.failed_request_count = 2  # 40% fail rate
+        mock_instance.__enter__ = MagicMock(return_value=mock_instance)
+        mock_instance.__exit__ = MagicMock(return_value=False)
+        MockCls.return_value = mock_instance
+
+        config = {
+            "sources": {"hackernews": {"enabled": True}},
+            "performance": {"max_failure_rate": 0.20},
+        }
+        with pytest.raises(ScraperError, match="exceeded threshold"):
+            _run_scraper("hackernews", config)
+
+    @patch("scrapers.hackernews_scraper.HackerNewsScraper", autospec=False)
+    def test_request_failure_rate_below_threshold_allows_success(self, MockCls):
+        """Moderate request failures below threshold should not fail the scraper."""
+        mock_instance = MagicMock()
+        mock_instance.scrape.return_value = [{"company_name": "A"}]
+        mock_instance.request_count = 9
+        mock_instance.failed_request_count = 1  # 10% fail rate
+        mock_instance.__enter__ = MagicMock(return_value=mock_instance)
+        mock_instance.__exit__ = MagicMock(return_value=False)
+        MockCls.return_value = mock_instance
+
+        config = {
+            "sources": {"hackernews": {"enabled": True}},
+            "performance": {"max_failure_rate": 0.20},
+        }
+        result = _run_scraper("hackernews", config)
+        assert result == [{"company_name": "A"}]
 
 
 # ===================================================================

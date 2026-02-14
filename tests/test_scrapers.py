@@ -163,6 +163,40 @@ def test_ph_scrape_returns_list(mock_get_env, mock_graphql, ph_scraper_config):
     assert results[0]["sector"] == "B2B SaaS"
 
 
+def test_ph_parse_company_drops_redacted_makers(ph_scraper_config, ph_raw_node):
+    scraper = ProductHuntScraper(ph_scraper_config)
+    raw = {
+        **ph_raw_node,
+        "makers": [{"name": "[REDACTED]"}, {"name": "Alice Chen"}],
+    }
+    company = scraper.parse_company(raw)
+    assert company is not None
+    assert company["founder_names"] == "Alice Chen"
+
+
+@patch("scrapers.producthunt_scraper.requests.post")
+@patch("scrapers.producthunt_scraper.get_env_for_key")
+def test_ph_uses_client_credentials_when_api_key_missing(mock_get_env, mock_post, ph_scraper_config):
+    """If developer token is missing, scraper should exchange client_id+secret for access token."""
+    def env_side_effect(name):
+        if name == "PRODUCTHUNT_API_KEY":
+            return ""
+        if name == "PRODUCTHUNT_CLIENT_ID":
+            return "client-id"
+        if name == "PRODUCTHUNT_CLIENT_SECRET":
+            return "client-secret"
+        return None
+
+    mock_get_env.side_effect = env_side_effect
+    mock_post.return_value.json.return_value = {"access_token": "oauth-access-token"}
+    mock_post.return_value.raise_for_status.return_value = None
+
+    scraper = ProductHuntScraper(ph_scraper_config)
+
+    assert scraper._api_key == "oauth-access-token"
+    mock_post.assert_called_once()
+
+
 # --- YC ---
 
 

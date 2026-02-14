@@ -195,17 +195,21 @@ class TestGetExistingRecords:
         mock_sheet = _mock_worksheet()
         mock_sheet.get_all_records.side_effect = RuntimeError("API timeout")
         writer = self._make_writer_with_sheet(mock_sheet)
+        writer._max_retries = 0  # Skip retries in tests
 
         with pytest.raises(SheetsWriteError, match="Failed to read existing rows") as exc_info:
             writer.get_existing_records()
 
-        assert exc_info.value.is_retryable is True
+        # RuntimeError is not a retryable error (only ConnectionError,
+        # TimeoutError, and specific APIError codes are retryable)
+        assert exc_info.value.is_retryable is False
         assert exc_info.value.__cause__ is not None
 
     def test_wraps_connection_error(self):
         mock_sheet = _mock_worksheet()
         mock_sheet.get_all_records.side_effect = ConnectionError("refused")
         writer = self._make_writer_with_sheet(mock_sheet)
+        writer._max_retries = 0  # Skip retries in tests
 
         with pytest.raises(SheetsWriteError):
             writer.get_existing_records()
@@ -254,6 +258,7 @@ class TestEnsureHeaders:
         mock_sheet = _mock_worksheet()
         mock_sheet.row_values.side_effect = RuntimeError("API error")
         writer = self._make_writer_with_sheet(mock_sheet)
+        writer._max_retries = 0  # Skip retries in tests
 
         # Should recover and write headers
         writer.ensure_headers()
@@ -304,6 +309,26 @@ class TestAppendCompanies:
         assert len(first_batch) == 2
         assert len(second_batch) == 1
 
+    def test_wraps_append_exception_as_sheets_write_error(self, valid_company):
+        mock_sheet = _mock_worksheet()
+        mock_sheet.append_rows.side_effect = RuntimeError("append failed")
+        writer = self._make_writer_with_sheet(mock_sheet, batch_size=2)
+        writer._max_retries = 0  # Skip retries in tests
+
+        with pytest.raises(SheetsWriteError, match="Failed to append rows to sheet") as exc_info:
+            writer.append_companies([valid_company])
+        assert exc_info.value.is_retryable is False
+
+    def test_marks_connection_error_retryable(self, valid_company):
+        mock_sheet = _mock_worksheet()
+        mock_sheet.append_rows.side_effect = ConnectionError("network down")
+        writer = self._make_writer_with_sheet(mock_sheet, batch_size=2)
+        writer._max_retries = 0  # Skip retries in tests
+
+        with pytest.raises(SheetsWriteError) as exc_info:
+            writer.append_companies([valid_company])
+        assert exc_info.value.is_retryable is True
+
 
 # ---------------------------------------------------------------------------
 # write (top-level method)
@@ -345,3 +370,47 @@ class TestWrite:
         count = writer.write([])
 
         assert count == 0
+
+
+# ---------------------------------------------------------------------------
+# update_company_by_id
+# ---------------------------------------------------------------------------
+
+
+class TestUpdateCompanyById:
+    def _make_writer_with_sheet(self, mock_sheet):
+        writer = SheetsWriter(_make_config())
+        writer._sheet = mock_sheet
+        writer._client = MagicMock()
+        return writer
+
+    def test_updates_status_by_scraped_id(self):
+        mock_sheet = _mock_worksheet()
+        mock_sheet.row_values.return_value = SHEET_COLUMNS
+        mock_sheet.get_all_values.return_value = [
+            SHEET_COLUMNS,
+            ["", "", "", "Acme", "https://acme.com", "", "Fintech", "", "YC", "", "", "", "", "", "", "", "New", "", "2026-02-14", "yc_1"],
+        ]
+        writer = self._make_writer_with_sheet(mock_sheet)
+
+        updated = writer.update_company_by_id("yc_1", {"status": "Approved"})
+
+        assert updated["id"] == "yc_1"
+        assert updated["status"] == "Approved"
+        mock_sheet.update.assert_called_once()
+
+    def test_raises_lookup_error_when_id_missing(self):
+        mock_sheet = _mock_worksheet()
+        mock_sheet.row_values.return_value = SHEET_COLUMNS
+        mock_sheet.get_all_values.return_value = [SHEET_COLUMNS]
+        writer = self._make_writer_with_sheet(mock_sheet)
+
+        with pytest.raises(LookupError, match="No row found"):
+            writer.update_company_by_id("missing", {"status": "New"})
+
+    def test_rejects_unsupported_fields(self):
+        mock_sheet = _mock_worksheet()
+        writer = self._make_writer_with_sheet(mock_sheet)
+
+        with pytest.raises(ValueError, match="Unsupported update fields"):
+            writer.update_company_by_id("yc_1", {"company_name": "New Name"})

@@ -1,0 +1,6 @@
+# Additional dependencies for the dashboard UI (FastAPI layer).
+# Install alongside the base requirements:
+#   pip install -r requirements.txt -r requirements-frontend.txt
+
+fastapi==0.115.0
+uvicorn[standard]==0.30.0
