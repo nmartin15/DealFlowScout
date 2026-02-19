@@ -37,24 +37,22 @@ class _RateLimiter:
 
     def wait_if_needed(self) -> None:
         """Block until a request slot is available within the per-minute window."""
-        with self._lock:
-            now = time.monotonic()
-            # Purge timestamps older than 60 seconds
-            cutoff = now - 60.0
-            self._timestamps = [t for t in self._timestamps if t > cutoff]
-
-            if len(self._timestamps) >= self._max:
-                # Wait until the oldest timestamp falls out of the window
-                sleep_for = self._timestamps[0] - cutoff
-                if sleep_for > 0:
-                    logger.debug("Sheets rate limiter: sleeping %.1fs", sleep_for)
-                    time.sleep(sleep_for)
-                # Purge again after sleeping
+        while True:
+            with self._lock:
                 now = time.monotonic()
                 cutoff = now - 60.0
                 self._timestamps = [t for t in self._timestamps if t > cutoff]
 
-            self._timestamps.append(time.monotonic())
+                if len(self._timestamps) < self._max:
+                    self._timestamps.append(time.monotonic())
+                    return  # slot acquired
+
+                # Calculate sleep duration but release the lock before sleeping
+                sleep_for = max(0.0, self._timestamps[0] - cutoff)
+
+            if sleep_for > 0:
+                logger.debug("Sheets rate limiter: sleeping %.1fs", sleep_for)
+                time.sleep(sleep_for)
 
 
 # ---------------------------------------------------------------------------

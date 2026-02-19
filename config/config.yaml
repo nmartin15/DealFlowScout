@@ -84,10 +84,11 @@ sources:
       exclude_dead: true      # Skip companies marked as dead
       exclude_acquired: true  # Skip acquired companies
 
-    # Optional: fetch each company page to get website URL (slower, more accurate)
+    # Optional: fetch each company page to get website URL
     fetch_company_websites: true
     delay_between_requests_seconds: 0.5
-    max_company_pages: 0      # 0 = no limit; set e.g. 50 for testing
+    website_fetch_workers: 5   # Parallel threads for website fetching (1 = serial)
+    max_company_pages: 0       # 0 = no limit; set e.g. 50 for testing
 
   # Product Hunt
   producthunt:
@@ -104,13 +105,16 @@ sources:
     delay_between_requests_seconds: 0.2   # Seconds between API calls
 
     # Pagination limits
-    max_pages: 20                         # Max pages to fetch (safety cap)
+    max_pages: 50                         # Max pages to fetch (safety cap)
     page_size: 50                         # Posts per page (API max is 50)
+
+    # Default stage for PH products (most PH launches are early-stage)
+    default_stage: "Pre-seed"            # Override with "Unknown" if you prefer
 
     # PH-specific filters
     filters:
       min_upvotes: 50         # Only include posts with 50+ upvotes
-      topics:                 # Only these topics
+      topics:                 # Only posts matching at least one of these topic names (case-insensitive)
         - SaaS
         - Developer Tools
         - Fintech
@@ -134,6 +138,9 @@ sources:
     # Story limit — cap how many new stories to fetch per run
     max_stories_per_run: 150              # 0 = no limit; default 150
 
+    # Default stage for HN posts (most Show HN authors are early-stage)
+    default_stage: "Pre-seed"            # Override with "Unknown" if you prefer
+
     # HN-specific filters
     filters:
       # Only posts with these keywords in title
@@ -156,7 +163,7 @@ sources:
         - "side project"
         - "beta"
 
-      min_score: 5            # Minimum HN score (upvotes) — lowered from 10 for wider net
+      min_score: 2            # Minimum HN score (upvotes) — low to catch fresh Show HN posts
 
 # ------------------------------
 # Google Sheets Configuration

@@ -21,7 +21,7 @@ ignore_missing_imports = true        # Third-party stubs not all available
 testpaths = ["tests"]
 
 [tool.coverage.run]
-source = ["pipeline", "scrapers", "utils", "writers", "main"]
+source = ["pipeline", "scrapers", "utils", "writers", "api", "main"]
 omit = ["tests/*", "scripts/*"]
 
 [tool.coverage.report]

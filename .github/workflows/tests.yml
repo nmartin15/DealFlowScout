@@ -67,10 +67,10 @@ jobs:
       - name: Run tests with coverage
         run: |
           pytest tests/ -v --tb=short \
-            --cov=pipeline --cov=scrapers --cov=utils --cov=writers --cov=main \
+            --cov=pipeline --cov=scrapers --cov=utils --cov=writers --cov=api --cov=main \
             --cov-report=term-missing \
             --cov-report=xml:coverage.xml \
-            --cov-fail-under=60
+            --cov-fail-under=75
 
       - name: Upload coverage report
         if: always()

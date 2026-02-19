@@ -83,12 +83,12 @@ def get_status_file_path(path: Optional[str] = None) -> Path:
 
     Priority:
       1) explicit ``path`` argument
-      2) ``MOLTBOT_STATUS_PATH`` environment variable
+      2) ``DEALFLOW_STATUS_PATH`` environment variable
       3) project-root default ``.last_run_status.json``
     """
     if path:
         return Path(path)
-    env_path = (os.getenv("MOLTBOT_STATUS_PATH") or "").strip()
+    env_path = (os.getenv("DEALFLOW_STATUS_PATH") or os.getenv("MOLTBOT_STATUS_PATH") or "").strip()
     if env_path:
         return Path(env_path)
     return Path(DEFAULT_STATUS_PATH)

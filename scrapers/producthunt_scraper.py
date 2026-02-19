@@ -10,6 +10,7 @@ Auth (use one in config/.env):
 import logging
 from datetime import datetime, timezone, timedelta
 from typing import Any, Dict, List, Optional
+from urllib.parse import urlparse
 
 import requests
 
@@ -90,6 +91,10 @@ class ProductHuntScraper(BaseScraper):
         self.days_lookback = int(self.config.get("days_lookback", 7))
         self.max_pages = int(self.config.get("max_pages", 20))
         self.page_size = int(self.config.get("page_size", 50))
+        self.default_stage = (self.config.get("default_stage") or "Pre-seed").strip()
+        # Optional topics filter: if set, only posts with at least one matching topic are kept.
+        raw_topics = filters.get("topics") or []
+        self._topic_filter: set = {t.strip().lower() for t in raw_topics if isinstance(t, str) and t.strip()}
 
     def _get_token_via_client_credentials(self) -> Optional[str]:
         """Exchange client_id + client_secret for an access token (OAuth client_credentials)."""
@@ -155,6 +160,47 @@ class ProductHuntScraper(BaseScraper):
             raise RuntimeError(f"Product Hunt GraphQL errors: {msg}")
         return data.get("data") or {}
 
+    @staticmethod
+    def _is_bare_ph_domain(url: str) -> bool:
+        """True if URL is just the PH homepage (no useful path)."""
+        p = urlparse(url or "")
+        if "producthunt.com" not in (p.netloc or "").lower():
+            return False
+        path = (p.path or "").strip("/")
+        return not path
+
+    def _resolve_redirect(self, url: str, timeout: int = 8) -> Optional[str]:
+        """Follow a producthunt.com/r/ redirect to get the real website URL.
+
+        Uses the shared session (with retries/rate-limit counting via _fetch)
+        and caps redirects at 5 to mitigate SSRF risk.
+        """
+        try:
+            resp = self._fetch(url, allow_redirects=True, timeout=timeout)
+            final = (resp.url or "").strip()
+            if final and "producthunt.com" not in urlparse(final).netloc.lower():
+                return final
+        except Exception:
+            pass
+        return None
+
+    def _topics_match_filter(self, topic_nodes: List[Dict[str, Any]]) -> bool:
+        """Return True if at least one topic matches the configured topics filter.
+
+        When the filter is empty (no topics configured), all posts pass.
+        """
+        if not self._topic_filter:
+            return True
+        for t in (topic_nodes or []):
+            if isinstance(t, dict):
+                name_lower = (t.get("name") or "").strip().lower()
+                slug_lower = (t.get("slug") or "").strip().lower()
+                if name_lower in self._topic_filter or slug_lower in self._topic_filter:
+                    return True
+            elif isinstance(t, str) and t.strip().lower() in self._topic_filter:
+                return True
+        return False
+
     def parse_company(self, raw_data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         """Map PH post to schema-like dict. Normalizer adds id, scraped_date, status, notes."""
         name = (raw_data.get("name") or "").strip()
@@ -167,8 +213,27 @@ class ProductHuntScraper(BaseScraper):
         if not website or not website.startswith(("http://", "https://")):
             return None
 
+        # PH API may return a tracking redirect (producthunt.com/r/...) or
+        # just the bare PH domain.  Try to resolve to the real company website.
+        if self._is_bare_ph_domain(website):
+            logger.warning("PH API returned bare domain for %s — skipping (no usable website)", name)
+            return None
+        if "/r/" in website:
+            resolved = self._resolve_redirect(website)
+            if resolved:
+                website = resolved
+                logger.debug("Resolved PH redirect for %s → %s", name, website)
+            else:
+                logger.warning("Could not resolve PH redirect for %s: %s", name, website)
+
         topics_data = raw_data.get("topics") or {}
         topic_nodes = topics_data.get("nodes") if isinstance(topics_data, dict) else []
+
+        # Apply topics filter (if configured)
+        if not self._topics_match_filter(topic_nodes or []):
+            logger.debug("Skipping %s — topics don't match filter", name)
+            return None
+
         sector = map_ph_topics_to_sector(topic_nodes or [])
 
         makers = raw_data.get("makers") or []
@@ -206,7 +271,7 @@ class ProductHuntScraper(BaseScraper):
             "website_url": website,
             "description": description,
             "sector": sector,
-            "stage": "Pre-seed",
+            "stage": self.default_stage,
             "location": None,
             "founder_names": founder_names or None,
             "team_size": None,
@@ -231,6 +296,7 @@ class ProductHuntScraper(BaseScraper):
         results: List[Dict[str, Any]] = []
         cursor: Optional[str] = None
         total_nodes = 0
+        page = 0
 
         for page in range(1, self.max_pages + 1):
             variables: Dict[str, Any] = {
@@ -245,16 +311,29 @@ class ProductHuntScraper(BaseScraper):
             page_info = posts_conn.get("pageInfo") or {}
 
             page_matched = 0
+            page_above_threshold = False
             for node in nodes:
                 if not isinstance(node, dict):
                     continue
                 total_nodes += 1
+                if int(node.get("votesCount", 0)) >= self.min_upvotes:
+                    page_above_threshold = True
                 company = self.parse_company(node)
                 if company:
                     results.append(company)
                     page_matched += 1
 
             logger.debug("Page %d: %d nodes, %d matched filters", page, len(nodes), page_matched)
+
+            # Early exit: posts are sorted by votes desc, so if no post on
+            # this page met the upvote threshold, subsequent pages won't either.
+            if nodes and not page_above_threshold:
+                logger.info(
+                    "ProductHunt stopping early on page %d: no posts with >=%d upvotes "
+                    "(results sorted by votes — remaining pages would score lower)",
+                    page, self.min_upvotes,
+                )
+                break
 
             if not page_info.get("hasNextPage"):
                 break

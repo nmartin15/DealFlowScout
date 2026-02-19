@@ -52,16 +52,16 @@ Use the **scripts** in `scripts/` so you only set paths once.
 2. Add lines (replace `PROJECT_DIR` and `VENV_PYTHON` with your paths):
    ```cron
    # Daily: Product Hunt + HackerNews (e.g. 3:00 AM)
-   0 3 * * * cd /path/to/MoltBot\ Outreach\ Platform && /path/to/venv/bin/python main.py --source daily >> logs/cron.log 2>&1
+   0 3 * * * cd /path/to/DealFlow\ Scout && /path/to/venv/bin/python main.py --source daily >> logs/cron.log 2>&1
 
    # Monthly: YC (1st of month, 2:00 AM)
-   0 2 1 * * cd /path/to/MoltBot\ Outreach\ Platform && /path/to/venv/bin/python main.py --source yc >> logs/cron.log 2>&1
+   0 2 1 * * cd /path/to/DealFlow\ Scout && /path/to/venv/bin/python main.py --source yc >> logs/cron.log 2>&1
    ```
 
 3. Or use the helper script (set `PROJECT_DIR` and `PYTHON` inside it first):
    ```cron
-   0 3 * * * /path/to/MoltBot\ Outreach\ Platform/scripts/run_daily.sh >> /path/to/logs/cron.log 2>&1
-   0 2 1 * * /path/to/MoltBot\ Outreach\ Platform/scripts/run_yc_monthly.sh >> /path/to/logs/cron.log 2>&1
+   0 3 * * * /path/to/DealFlow\ Scout/scripts/run_daily.sh >> /path/to/logs/cron.log 2>&1
+   0 2 1 * * /path/to/DealFlow\ Scout/scripts/run_yc_monthly.sh >> /path/to/logs/cron.log 2>&1
    ```
 
 ---
@@ -76,7 +76,7 @@ Use the **scripts** in `scripts/` so you only set paths once.
    - **Action:** Start a program.
    - **Program:** `C:\Python313\python.exe` (or your venv python).
    - **Arguments:** `main.py --source daily`
-   - **Start in:** `C:\Users\<You>\Projects\MoltBot Outreach Platform`
+   - **Start in:** `C:\Users\<You>\Projects\DealFlow Scout`
 
 3. Repeat for monthly YC:
    - **Trigger:** Monthly, 1st day, 2:00 AM.

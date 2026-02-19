@@ -41,6 +41,7 @@ class BaseScraper(ABC):
         self.retry_backoff_factor = int(self.config.get("retry_backoff_factor", 2))
         self._session = requests.Session()
         self._session.headers.setdefault("User-Agent", DEFAULT_USER_AGENT)
+        self._session.max_redirects = 5  # cap redirects to mitigate SSRF risk
 
         # Per-run rate limiting
         self._request_count: int = 0

@@ -18,7 +18,7 @@ from utils.logger import setup_logging, get_logger
 from utils.alerts import send_critical_alert, send_daily_summary
 from utils.monitor import RunMonitor, write_status_file
 from utils.exceptions import (
-    MoltBotError,
+    DealFlowError,
     ScraperError,
     ScraperFatalError,
     SheetsWriteError,
@@ -52,7 +52,7 @@ def _signal_handler(signum: int, frame: Any) -> None:
     # Safe to call from signal handler (thread-safe Event)
     _shutdown_requested.set()
     # Use sys.stderr since logging may not be signal-safe
-    sys.stderr.write(f"\n[MoltBot] Received {sig_name} – finishing current step then shutting down…\n")
+    sys.stderr.write(f"\n[DealFlow Scout] Received {sig_name} – finishing current step then shutting down…\n")
     sys.stderr.flush()
 
 
@@ -494,7 +494,7 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     except Exception as e:
         log = get_logger("main")
-        if isinstance(e, MoltBotError):
+        if isinstance(e, DealFlowError):
             log.exception("Scraper run failed: %s", e)
         else:
             log.critical(

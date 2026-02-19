@@ -7,8 +7,9 @@ When HTML has no companies (client-side list), optionally uses public yc-oss API
 import logging
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from bs4 import BeautifulSoup
 
@@ -97,6 +98,7 @@ class YCScraper(BaseScraper):
         self.fetch_company_websites = self.config.get("fetch_company_websites", True)
         self.delay_between_requests = float(self.config.get("delay_between_requests_seconds", 0.5))
         self.max_company_pages = int(self.config.get("max_company_pages", 0))  # 0 = no limit
+        self.website_fetch_workers = int(self.config.get("website_fetch_workers", 5))
         sectors_cfg = self.config.get("sectors") or {}
         self.sectors_include = set(sectors_cfg.get("include") or [])
 
@@ -246,46 +248,6 @@ class YCScraper(BaseScraper):
             "raw_data": raw,
         }
 
-    def _raw_to_canonical(self, raw: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-        """Convert raw company dict to schema-like dict. Returns None if outside batch/sector filters (for tests)."""
-        name = (raw.get("name") or raw.get("company_name") or "").strip()
-        if not name:
-            return None
-        batch = raw.get("batch")
-        if isinstance(batch, str) and len(batch) >= 3:
-            batch = _batch_label_to_code(batch) or batch
-        if batch and get_batch_age_months(batch) > self.batch_lookback_months:
-            return None
-        tags = raw.get("tags") or raw.get("industries") or []
-        if isinstance(tags, dict):
-            tags = list(tags.values()) if tags else []
-        sector = map_yc_tags_to_sector(tags if isinstance(tags, list) else [])
-        if self.sectors_include and sector not in self.sectors_include:
-            return None
-        if self.sectors_include and sector == "Other":
-            return None
-        website_url = (raw.get("website") or raw.get("url") or "").strip()
-        if not website_url and raw.get("slug"):
-            website_url = f"https://www.ycombinator.com/companies/{raw['slug']}"
-        if not website_url or not website_url.startswith(("http://", "https://")):
-            return None
-        description = (raw.get("one_liner") or raw.get("description") or raw.get("long_description") or "").strip() or "YC company"
-        return {
-            "source": "YC",
-            "company_name": name,
-            "website_url": website_url,
-            "description": description[:500],
-            "sector": sector,
-            "stage": infer_stage_from_batch(batch),
-            "location": (raw.get("location") or "").strip() or None,
-            "founder_names": None,
-            "team_size": raw.get("team_size"),
-            "batch": batch,
-            "launch_date": None,
-            "social_signals": None,
-            "raw_data": raw,
-        }
-
     def _yc_oss_to_card(self, c: Dict[str, Any], batch_code: str) -> Optional[Dict[str, Any]]:
         """Convert yc-oss API company to our card shape; return None to skip."""
         status = (c.get("status") or "").strip().lower()
@@ -332,24 +294,50 @@ class YCScraper(BaseScraper):
                         cards.append(card)
             logger.info("yc-oss fallback produced %d cards after filtering", len(cards))
 
-        results: List[Dict[str, Any]] = []
         limit = self.max_company_pages if self.max_company_pages > 0 else len(cards)
+        cards = cards[:limit]
+
+        # Pre-filter by batch age before expensive website fetches
+        filtered_cards: List[Dict[str, Any]] = []
         skipped_batch = 0
+        for card in cards:
+            if get_batch_age_months(card.get("batch")) > self.batch_lookback_months:
+                skipped_batch += 1
+            else:
+                filtered_cards.append(card)
+
+        # Fetch company websites in parallel for cards that need it
+        needs_fetch: List[Tuple[int, str]] = []
+        for i, card in enumerate(filtered_cards):
+            has_url = card.get("_website")
+            if not has_url and self.fetch_company_websites and card.get("slug"):
+                needs_fetch.append((i, card["slug"]))
+
+        fetched_urls: Dict[int, Optional[str]] = {}
+        if needs_fetch:
+            workers = min(self.website_fetch_workers, len(needs_fetch))
+            logger.info("Fetching %d company websites (%d workers)", len(needs_fetch), workers)
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                future_to_idx = {
+                    pool.submit(self._fetch_company_website, slug): idx
+                    for idx, slug in needs_fetch
+                }
+                for future in as_completed(future_to_idx):
+                    idx = future_to_idx[future]
+                    try:
+                        fetched_urls[idx] = future.result()
+                    except Exception as e:
+                        logger.debug("Website fetch failed for card %d: %s", idx, e)
+                        fetched_urls[idx] = None
+
+        # Build results
+        results: List[Dict[str, Any]] = []
         skipped_sector = 0
         skipped_name = 0
-        websites_fetched = 0
-        for i, card in enumerate(cards):
-            if i >= limit:
-                break
-            batch = card.get("batch")
-            if get_batch_age_months(batch) > self.batch_lookback_months:
-                skipped_batch += 1
-                continue
+        for i, card in enumerate(filtered_cards):
             website_url = card.pop("_website", None)
-            if not website_url and self.fetch_company_websites and card.get("slug"):
-                website_url = self._fetch_company_website(card["slug"])
-                websites_fetched += 1
-                time.sleep(self.delay_between_requests)
+            if not website_url and i in fetched_urls:
+                website_url = fetched_urls[i]
             if not website_url and card.get("slug"):
                 website_url = f"https://www.ycombinator.com/companies/{card['slug']}"
             company = self.parse_company(card, website_url)
@@ -363,8 +351,9 @@ class YCScraper(BaseScraper):
 
         logger.info(
             "YC scrape done: %d cards → %d results "
-            "(skipped: %d batch, %d sector, %d no-name; %d website fetches)",
+            "(skipped: %d batch, %d sector, %d no-name; %d website fetches, %d workers)",
             len(cards), len(results),
-            skipped_batch, skipped_sector, skipped_name, websites_fetched,
+            skipped_batch, skipped_sector, skipped_name, len(needs_fetch),
+            min(self.website_fetch_workers, len(needs_fetch)) if needs_fetch else 0,
         )
         return results

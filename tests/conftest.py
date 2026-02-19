@@ -1,10 +1,11 @@
 """
-Shared pytest fixtures for the MoltBot test suite.
+Shared pytest fixtures for the DealFlow Scout test suite.
 
 Provides reusable company dicts, config dicts, and scraper configs so tests
 don't duplicate the same boilerplate data.
 """
 import os
+from datetime import datetime, timezone, timedelta
 
 import pytest
 from typing import Any, Dict
@@ -46,12 +47,22 @@ def _reset_config_cache():
 # Company fixtures
 # ---------------------------------------------------------------------------
 
+def _recent_date(days_back: int = 1) -> str:
+    """Return an ISO date string for N days ago (UTC). Keeps test fixtures fresh."""
+    return (datetime.now(timezone.utc) - timedelta(days=days_back)).strftime("%Y-%m-%d")
+
+
+def _recent_datetime(days_back: int = 1) -> str:
+    """Return an ISO datetime string for N days ago (UTC)."""
+    return (datetime.now(timezone.utc) - timedelta(days=days_back)).strftime("%Y-%m-%dT00:00:00Z")
+
+
 @pytest.fixture()
 def valid_company() -> Dict[str, Any]:
     """A fully populated company dict that passes all validation (GMass-ready schema)."""
     return {
         "id": "yc_20260209_acme",
-        "scraped_date": "2026-02-09T00:00:00Z",
+        "scraped_date": _recent_datetime(1),
         "source": "YC",
         "company_name": "Acme",
         "website_url": "https://acme.com",
@@ -66,7 +77,7 @@ def valid_company() -> Dict[str, Any]:
         "last_name": "",
         "founder_names": "jane",
         "team_size": "5",
-        "launch_date": "2026-02-08",
+        "launch_date": _recent_date(2),
         "upvotes": "",
         "comments": "",
         "notes": "",
@@ -84,7 +95,7 @@ def raw_hn_company() -> Dict[str, Any]:
         "sector": "Developer Tools",
         "stage": "Pre-seed",
         "founder_names": "hnuser",
-        "launch_date": "2026-02-08",
+        "launch_date": _recent_date(2),
         "social_signals": {"score": 50, "comments": 5},
     }
 
@@ -99,7 +110,7 @@ def raw_ph_company() -> Dict[str, Any]:
         "description": "AI health assistant",
         "sector": "Healthtech",
         "stage": "Pre-seed",
-        "launch_date": "2026-02-09",
+        "launch_date": _recent_date(1),
         "founder_names": "alice",
     }
 
@@ -190,6 +201,7 @@ def yc_scraper_config() -> Dict[str, Any]:
 @pytest.fixture()
 def hn_raw_item() -> Dict[str, Any]:
     """A raw HackerNews API item dict (story)."""
+    recent_ts = int((datetime.now(timezone.utc) - timedelta(days=1)).timestamp())
     return {
         "id": 1,
         "type": "story",
@@ -198,7 +210,7 @@ def hn_raw_item() -> Dict[str, Any]:
         "by": "jane",
         "score": 50,
         "descendants": 5,
-        "time": 1707444000,
+        "time": recent_ts,
     }
 
 
@@ -216,7 +228,7 @@ def ph_raw_node() -> Dict[str, Any]:
         "website": "https://healthai.io",
         "votesCount": 100,
         "commentsCount": 12,
-        "createdAt": "2026-02-08T14:00:00Z",
+        "createdAt": _recent_datetime(1),
         "makers": [{"name": "Alice"}],
         "topics": {"nodes": [{"name": "Health & Fitness", "slug": "health-fitness"}]},
     }

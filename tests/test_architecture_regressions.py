@@ -39,14 +39,14 @@ def test_signal_handler_handles_unknown_signal_value():
 
 
 def test_api_rejects_when_api_key_enabled(monkeypatch):
-    monkeypatch.setenv("MOLTBOT_API_KEY", "secret-token")
+    monkeypatch.setenv("DEALFLOW_API_KEY", "secret-token")
     client = TestClient(app)
     response = client.get("/api/run/status")
     assert response.status_code == 401
 
 
 def test_api_allows_with_valid_header_when_api_key_enabled(monkeypatch):
-    monkeypatch.setenv("MOLTBOT_API_KEY", "secret-token")
+    monkeypatch.setenv("DEALFLOW_API_KEY", "secret-token")
     client = TestClient(app)
     response = client.get("/api/run/status", headers={"X-API-Key": "secret-token"})
     assert response.status_code == 200
@@ -54,45 +54,45 @@ def test_api_allows_with_valid_header_when_api_key_enabled(monkeypatch):
 
 
 def test_api_allows_when_api_key_not_configured(monkeypatch):
-    monkeypatch.delenv("MOLTBOT_API_KEY", raising=False)
+    monkeypatch.delenv("DEALFLOW_API_KEY", raising=False)
     client = TestClient(app)
     response = client.get("/api/run/status")
     assert response.status_code == 200
 
 
 def test_health_unprotected_by_default_even_with_api_key(monkeypatch):
-    monkeypatch.setenv("MOLTBOT_API_KEY", "secret-token")
-    monkeypatch.delenv("MOLTBOT_PROTECT_HEALTH", raising=False)
+    monkeypatch.setenv("DEALFLOW_API_KEY", "secret-token")
+    monkeypatch.delenv("DEALFLOW_PROTECT_HEALTH", raising=False)
     client = TestClient(app)
     response = client.get("/api/health")
     assert response.status_code == 200
 
 
 def test_health_rejects_when_protected_and_missing_key(monkeypatch):
-    monkeypatch.setenv("MOLTBOT_API_KEY", "secret-token")
-    monkeypatch.setenv("MOLTBOT_PROTECT_HEALTH", "true")
+    monkeypatch.setenv("DEALFLOW_API_KEY", "secret-token")
+    monkeypatch.setenv("DEALFLOW_PROTECT_HEALTH", "true")
     client = TestClient(app)
     response = client.get("/api/health")
     assert response.status_code == 401
 
 
 def test_health_allows_when_protected_and_key_present(monkeypatch):
-    monkeypatch.setenv("MOLTBOT_API_KEY", "secret-token")
-    monkeypatch.setenv("MOLTBOT_PROTECT_HEALTH", "1")
+    monkeypatch.setenv("DEALFLOW_API_KEY", "secret-token")
+    monkeypatch.setenv("DEALFLOW_PROTECT_HEALTH", "1")
     client = TestClient(app)
     response = client.get("/api/health", headers={"X-API-Key": "secret-token"})
     assert response.status_code == 200
 
 
 def test_auth_mode_helpers(monkeypatch):
-    monkeypatch.delenv("MOLTBOT_API_KEY", raising=False)
-    monkeypatch.setenv("MOLTBOT_PROTECT_HEALTH", "off")
+    monkeypatch.delenv("DEALFLOW_API_KEY", raising=False)
+    monkeypatch.setenv("DEALFLOW_PROTECT_HEALTH", "off")
     assert is_api_key_auth_enabled() is False
     assert is_health_protection_enabled() is False
     assert api_key_length() == 0
 
-    monkeypatch.setenv("MOLTBOT_API_KEY", "secret-token")
-    monkeypatch.setenv("MOLTBOT_PROTECT_HEALTH", "yes")
+    monkeypatch.setenv("DEALFLOW_API_KEY", "secret-token")
+    monkeypatch.setenv("DEALFLOW_PROTECT_HEALTH", "yes")
     assert is_api_key_auth_enabled() is True
     assert is_health_protection_enabled() is True
     assert api_key_length() == len("secret-token")
@@ -133,7 +133,7 @@ def test_run_trigger_uses_non_daemon_thread(monkeypatch):
             self.started = False
 
     monkeypatch.setattr(runs_route.threading, "Thread", DummyThread)
-    monkeypatch.delenv("MOLTBOT_API_KEY", raising=False)
+    monkeypatch.delenv("DEALFLOW_API_KEY", raising=False)
     with runs_route._run_lock:
         runs_route._current_run["running"] = False
         runs_route._current_run["source"] = None
@@ -194,7 +194,7 @@ def test_do_run_passes_explicit_argv_without_mutating_sys_argv(monkeypatch):
 
 
 def test_companies_route_returns_503_on_sheet_failure(monkeypatch):
-    monkeypatch.delenv("MOLTBOT_API_KEY", raising=False)
+    monkeypatch.delenv("DEALFLOW_API_KEY", raising=False)
 
     def _boom(writer=None):
         raise RuntimeError("sheet unavailable")
@@ -207,7 +207,7 @@ def test_companies_route_returns_503_on_sheet_failure(monkeypatch):
 
 
 def test_stats_route_returns_503_on_sheet_failure(monkeypatch):
-    monkeypatch.delenv("MOLTBOT_API_KEY", raising=False)
+    monkeypatch.delenv("DEALFLOW_API_KEY", raising=False)
 
     def _boom(writer=None):
         raise RuntimeError("sheet unavailable")
@@ -221,7 +221,7 @@ def test_stats_route_returns_503_on_sheet_failure(monkeypatch):
 
 
 def test_request_id_header_is_added_on_success(monkeypatch):
-    monkeypatch.delenv("MOLTBOT_API_KEY", raising=False)
+    monkeypatch.delenv("DEALFLOW_API_KEY", raising=False)
     client = TestClient(app)
     response = client.get("/api/health")
     assert response.status_code == 200
@@ -229,7 +229,7 @@ def test_request_id_header_is_added_on_success(monkeypatch):
 
 
 def test_request_id_is_propagated_from_incoming_header(monkeypatch):
-    monkeypatch.delenv("MOLTBOT_API_KEY", raising=False)
+    monkeypatch.delenv("DEALFLOW_API_KEY", raising=False)
     client = TestClient(app)
     response = client.get("/api/health", headers={"X-Request-ID": "req-123"})
     assert response.status_code == 200
@@ -238,7 +238,7 @@ def test_request_id_is_propagated_from_incoming_header(monkeypatch):
 
 def test_api_last_run_status_uses_shared_status_path(monkeypatch, tmp_path):
     status_path = tmp_path / "run-status.json"
-    monkeypatch.setenv("MOLTBOT_STATUS_PATH", str(status_path))
+    monkeypatch.setenv("DEALFLOW_STATUS_PATH", str(status_path))
     status_path.write_text(
         json.dumps({"status": "success", "source": "daily"}),
         encoding="utf-8",
@@ -271,7 +271,7 @@ class _DummyWriter:
 
 
 def test_patch_company_updates_allowed_fields(monkeypatch):
-    monkeypatch.delenv("MOLTBOT_API_KEY", raising=False)
+    monkeypatch.delenv("DEALFLOW_API_KEY", raising=False)
     writer = _DummyWriter(current={"id": "yc_1", "status": "Enriched", "email_address": ""})
     monkeypatch.setattr(companies_route, "get_sheets_writer", lambda: writer)
 
@@ -285,7 +285,7 @@ def test_patch_company_updates_allowed_fields(monkeypatch):
 
 
 def test_patch_company_rejects_invalid_transition(monkeypatch):
-    monkeypatch.delenv("MOLTBOT_API_KEY", raising=False)
+    monkeypatch.delenv("DEALFLOW_API_KEY", raising=False)
     writer = _DummyWriter(current={"id": "yc_1", "status": "New"})
     monkeypatch.setattr(companies_route, "get_sheets_writer", lambda: writer)
 
@@ -296,7 +296,7 @@ def test_patch_company_rejects_invalid_transition(monkeypatch):
 
 
 def test_patch_company_returns_404_when_missing(monkeypatch):
-    monkeypatch.delenv("MOLTBOT_API_KEY", raising=False)
+    monkeypatch.delenv("DEALFLOW_API_KEY", raising=False)
     writer = _DummyWriter(current=None)
     monkeypatch.setattr(companies_route, "get_sheets_writer", lambda: writer)
 
@@ -306,7 +306,7 @@ def test_patch_company_returns_404_when_missing(monkeypatch):
 
 
 def test_patch_company_requires_api_key_when_enabled(monkeypatch):
-    monkeypatch.setenv("MOLTBOT_API_KEY", "secret-token")
+    monkeypatch.setenv("DEALFLOW_API_KEY", "secret-token")
     writer = _DummyWriter(current={"id": "yc_1", "status": "Enriched"})
     monkeypatch.setattr(companies_route, "get_sheets_writer", lambda: writer)
 
@@ -316,7 +316,7 @@ def test_patch_company_requires_api_key_when_enabled(monkeypatch):
 
 
 def test_patch_company_rejects_unknown_fields(monkeypatch):
-    monkeypatch.delenv("MOLTBOT_API_KEY", raising=False)
+    monkeypatch.delenv("DEALFLOW_API_KEY", raising=False)
     writer = _DummyWriter(current={"id": "yc_1", "status": "Enriched"})
     monkeypatch.setattr(companies_route, "get_sheets_writer", lambda: writer)
 
@@ -326,7 +326,7 @@ def test_patch_company_rejects_unknown_fields(monkeypatch):
 
 
 def test_bulk_update_status_success(monkeypatch):
-    monkeypatch.delenv("MOLTBOT_API_KEY", raising=False)
+    monkeypatch.delenv("DEALFLOW_API_KEY", raising=False)
     writer = _DummyWriter(current={"id": "yc_1", "status": "New"})
     monkeypatch.setattr(companies_route, "get_sheets_writer", lambda: writer)
 
@@ -339,7 +339,7 @@ def test_bulk_update_status_success(monkeypatch):
 
 
 def test_bulk_update_status_clear(monkeypatch):
-    monkeypatch.delenv("MOLTBOT_API_KEY", raising=False)
+    monkeypatch.delenv("DEALFLOW_API_KEY", raising=False)
     writer = _DummyWriter(current={"id": "yc_1", "status": "New"})
     monkeypatch.setattr(companies_route, "get_sheets_writer", lambda: writer)
 
@@ -352,7 +352,7 @@ def test_bulk_update_status_clear(monkeypatch):
 
 
 def test_bulk_update_requires_status_or_clear(monkeypatch):
-    monkeypatch.delenv("MOLTBOT_API_KEY", raising=False)
+    monkeypatch.delenv("DEALFLOW_API_KEY", raising=False)
     writer = _DummyWriter(current={"id": "yc_1", "status": "New"})
     monkeypatch.setattr(companies_route, "get_sheets_writer", lambda: writer)
 
@@ -362,7 +362,7 @@ def test_bulk_update_requires_status_or_clear(monkeypatch):
 
 
 def test_companies_route_supports_has_email_filter(monkeypatch):
-    monkeypatch.delenv("MOLTBOT_API_KEY", raising=False)
+    monkeypatch.delenv("DEALFLOW_API_KEY", raising=False)
     records = [
         {"id": "a", "company_name": "Acme", "email_address": "", "scraped_date": "2026-02-14T10:00:00Z"},
         {"id": "b", "company_name": "Beta", "email_address": "a@b.com", "scraped_date": "2026-02-14T11:00:00Z"},
@@ -377,7 +377,7 @@ def test_companies_route_supports_has_email_filter(monkeypatch):
 
 
 def test_companies_route_supports_date_range_and_sort(monkeypatch):
-    monkeypatch.delenv("MOLTBOT_API_KEY", raising=False)
+    monkeypatch.delenv("DEALFLOW_API_KEY", raising=False)
     records = [
         {"id": "a", "company_name": "Zoo", "scraped_date": "2026-02-10T10:00:00Z"},
         {"id": "b", "company_name": "Alpha", "scraped_date": "2026-02-15T10:00:00Z"},
@@ -393,7 +393,7 @@ def test_companies_route_supports_date_range_and_sort(monkeypatch):
 
 
 def test_companies_route_rejects_invalid_bool_filter(monkeypatch):
-    monkeypatch.delenv("MOLTBOT_API_KEY", raising=False)
+    monkeypatch.delenv("DEALFLOW_API_KEY", raising=False)
     monkeypatch.setattr(companies_route, "get_cached_records", lambda writer=None: [])
     client = TestClient(app)
 
@@ -453,7 +453,7 @@ class _DummyEnrichmentWriter:
 
 
 def test_enrichment_single_success(monkeypatch):
-    monkeypatch.delenv("MOLTBOT_API_KEY", raising=False)
+    monkeypatch.delenv("DEALFLOW_API_KEY", raising=False)
     monkeypatch.setenv("HUNTER_API_KEY", "fake-key")
     writer = _DummyEnrichmentWriter([
         {"id": "yc_1", "company_name": "Acme", "website_url": "https://acme.com",
@@ -472,7 +472,7 @@ def test_enrichment_single_success(monkeypatch):
 
 
 def test_enrichment_single_no_result(monkeypatch):
-    monkeypatch.delenv("MOLTBOT_API_KEY", raising=False)
+    monkeypatch.delenv("DEALFLOW_API_KEY", raising=False)
     monkeypatch.setenv("HUNTER_API_KEY", "fake-key")
     writer = _DummyEnrichmentWriter([
         {"id": "yc_1", "company_name": "Acme", "website_url": "https://acme.com",
@@ -490,7 +490,7 @@ def test_enrichment_single_no_result(monkeypatch):
 
 
 def test_enrichment_single_not_found(monkeypatch):
-    monkeypatch.delenv("MOLTBOT_API_KEY", raising=False)
+    monkeypatch.delenv("DEALFLOW_API_KEY", raising=False)
     monkeypatch.setenv("HUNTER_API_KEY", "fake-key")
     monkeypatch.setattr(enrichment_route, "get_sheets_writer", lambda: _DummyEnrichmentWriter([]))
     monkeypatch.setattr(enrichment_route, "_get_hunter_enricher", lambda: _DummyEnricherSuccess())
@@ -501,7 +501,7 @@ def test_enrichment_single_not_found(monkeypatch):
 
 
 def test_enrichment_bulk_success(monkeypatch):
-    monkeypatch.delenv("MOLTBOT_API_KEY", raising=False)
+    monkeypatch.delenv("DEALFLOW_API_KEY", raising=False)
     monkeypatch.setenv("HUNTER_API_KEY", "fake-key")
     writer = _DummyEnrichmentWriter([
         {"id": "yc_1", "company_name": "Acme", "website_url": "https://acme.com",
@@ -523,7 +523,7 @@ def test_enrichment_bulk_success(monkeypatch):
 
 
 def test_enrichment_requires_api_key_when_enabled(monkeypatch):
-    monkeypatch.setenv("MOLTBOT_API_KEY", "secret-token")
+    monkeypatch.setenv("DEALFLOW_API_KEY", "secret-token")
     client = TestClient(app)
     response = client.post("/api/enrichment/hunter", json={"scraped_id": "yc_1"})
     assert response.status_code == 401

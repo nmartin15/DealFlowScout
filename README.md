@@ -1,4 +1,4 @@
-# Startup Deal Flow Scraper
+# DealFlow Scout
 
 Automated system to scrape early-stage startups from public sources and write to Google Sheets for investor outreach pipeline.
 
@@ -36,7 +36,7 @@ Find seed-stage companies matching investment thesis (Fintech, Healthtech, Web3,
 ## Project Structure
 
 ```
-MoltBot Outreach Platform/
+DealFlow Scout/
 ├── config/
 │   ├── config.yaml           # All settings (sectors, filters, API endpoints, rate limits)
 │   ├── credentials.json      # Google service account (gitignored)
@@ -183,7 +183,7 @@ python main.py --source all --dry-run
 
 ### Before your first real run (production)
 
-- **Hacker News:** No API key needed — the scraper uses the public [Firebase API](https://github.com/HackerNews/API).
+- **Hacker News:** No API key needed — the scraper uses the public [Firebase API](https://github.com/HackerNews/API) `/showstories.json` endpoint, which returns Show HN posts directly. Self-posts (no external URL) are supported — the scraper extracts the first URL from the post body.
 - **Product Hunt:** Use `PRODUCTHUNT_CLIENT_ID` + `PRODUCTHUNT_CLIENT_SECRET` in `config/.env` (recommended; developer token often returns 401).
 - **Config:** `validation.check_url_reachable` is `false` by default so companies aren’t dropped when sites block or delay HEAD requests. `sectors.include` includes `Other` so unmapped sectors still pass.
 - Do a **dry run** first: `python main.py --source daily --dry-run`, then run without `--dry-run` to write to Sheets.
@@ -227,7 +227,7 @@ Hunter add-on reference: [Hunter Google Sheets Add-on](https://help.hunter.io/en
 
 - **Logs:** `./logs/scraper.log` (path set in `config.yaml` → `logging.log_dir`)
 - **Backups:** `./backups/` (CSV written if Google Sheets write fails; path in `config.yaml` → `backup.backup_dir`)
-- **Run status file:** project-root `.last_run_status.json` (override with `MOLTBOT_STATUS_PATH`)
+- **Run status file:** project-root `.last_run_status.json` (override with `DEALFLOW_STATUS_PATH`)
 - **Config:** `config/config.yaml`; secrets in `config/.env` (see `.env.example`)
 
 **Commands:**
@@ -321,7 +321,7 @@ External API rate limits are enforced per-run in `base_scraper.py`. Tune in `con
 |--------|-------|----------------|-------|
 | Product Hunt | 1,000 req/day (API-imposed) | 450 req/run | 0.2 s |
 | HackerNews | No published limit | 200 req/run | 0.1 s |
-| YC | HTML scraping (be polite) | Unlimited | 0.5 s |
+| YC | HTML scraping (be polite) | Unlimited | 0.5 s (5 parallel workers for website fetches) |
 
 - `max_requests_per_run` — hard cap; scraper stops cleanly when reached.
 - `delay_between_requests_seconds` — pause between consecutive HTTP calls.
@@ -472,13 +472,13 @@ Set these in your `.env` (or process environment) before starting the dashboard:
 
 ```bash
 # Protect dashboard API routes (/api/stats, /api/companies, /api/run, etc.)
-MOLTBOT_API_KEY=replace_with_a_long_random_secret
+DEALFLOW_API_KEY=replace_with_a_long_random_secret
 
 # Optional: also require API key on /api/health
-MOLTBOT_PROTECT_HEALTH=false
+DEALFLOW_PROTECT_HEALTH=false
 ```
 
-When `MOLTBOT_API_KEY` is set, call protected endpoints with:
+When `DEALFLOW_API_KEY` is set, call protected endpoints with:
 
 ```bash
 X-API-Key: <your key>
@@ -503,7 +503,7 @@ Browser  ──►  Vite (dev) or static files (prod)
 
 | Method | Path | Description |
 |--------|------|-------------|
-| `GET` | `/api/health` | Health check (optionally protected by `MOLTBOT_PROTECT_HEALTH=true`) |
+| `GET` | `/api/health` | Health check (optionally protected by `DEALFLOW_PROTECT_HEALTH=true`) |
 | `GET` | `/api/stats` | Company counts by status/source/sector |
 | `GET` | `/api/status` | Last run status |
 | `GET` | `/api/companies` | List companies (query: `status`, `source`, `sector`, `search`, `limit`, `offset`) |

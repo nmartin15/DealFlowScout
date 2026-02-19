@@ -7,9 +7,12 @@ from typing import Any, Dict, List, Optional, Set
 from pipeline.normalizer import normalize_url
 
 try:
-    from fuzzywuzzy import fuzz
+    from thefuzz import fuzz
 except ImportError:
-    fuzz = None  # type: ignore
+    try:
+        from fuzzywuzzy import fuzz  # legacy fallback
+    except ImportError:
+        fuzz = None  # type: ignore
 
 
 def _normalize_name(name: Optional[str]) -> str:
@@ -34,7 +37,7 @@ def _name_matches_fuzzy(
     existing_names: List[str],
     threshold: float,
 ) -> bool:
-    """True if name is >= threshold similar to any existing name. Requires fuzzywuzzy."""
+    """True if name is >= threshold similar to any existing name. Requires thefuzz (or fuzzywuzzy)."""
     if not name or fuzz is None or threshold <= 0:
         return False
     norm = _normalize_name(name)

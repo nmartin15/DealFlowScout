@@ -4,7 +4,7 @@ Append one test record to the Deal Flow Pipeline sheet to verify write access.
 Run from project root:
   python scripts/add_test_record.py
 
-The record is a clearly fake "MoltBot Test" company so you can spot and delete it.
+The record is a clearly fake "DealFlow Scout Test" company so you can spot and delete it.
 """
 import sys
 from pathlib import Path
@@ -24,7 +24,7 @@ def make_test_company() -> dict:
         "id": "test-add-record-1",
         "scraped_date": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
         "source": "Test",
-        "company_name": "MoltBot Test Company",
+        "company_name": "DealFlow Scout Test Company",
         "website_url": "https://example.com",
         "description": "Test record added by scripts/add_test_record.py - safe to delete.",
         "sector": "Developer Tools",
@@ -44,7 +44,7 @@ def make_test_company() -> dict:
     }
 
 
-TEST_COMPANY_NAME = "MoltBot Test Company"
+TEST_COMPANY_NAME = "DealFlow Scout Test Company"
 
 
 def main() -> None:
@@ -86,7 +86,7 @@ def main() -> None:
         sys.exit(1)
 
     print()
-    print("SUCCESS: The row is in the sheet. Open the URL above and check the 'Outreach Leads' tab for 'MoltBot Test Company'.")
+    print("SUCCESS: The row is in the sheet. Open the URL above and check the 'Outreach Leads' tab for 'DealFlow Scout Test Company'.")
     print("If that URL is not YOUR Deal Flow Pipeline, set google_sheets.spreadsheet_id in config/config.yaml to your sheet ID (the long string in your sheet URL after /d/).")
 
 

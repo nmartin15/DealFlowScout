@@ -114,7 +114,7 @@ def trigger_run(body: RunRequest) -> Dict[str, Any]:
         target=_do_run,
         args=(body.source, body.dry_run),
         daemon=False,
-        name="moltbot-run",
+        name="dealflow-run",
     )
     t.start()
     with _run_lock:

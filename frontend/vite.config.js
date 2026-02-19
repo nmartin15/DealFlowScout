@@ -6,11 +6,14 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      // Proxy API requests to FastAPI during development
       "/api": {
         target: "http://localhost:8000",
         changeOrigin: true,
       },
     },
+  },
+  test: {
+    environment: "node",
+    include: ["src/**/*.test.{js,jsx}"],
   },
 });

@@ -13,7 +13,7 @@ Internally, company dicts use snake_case keys.  The COLUMN_MAP translates
 internal keys to GMass-friendly sheet column headers.
 """
 from collections import OrderedDict
-from typing import Dict, List
+from typing import Dict, List, Set
 
 # ---------------------------------------------------------------------------
 # Internal field names (snake_case, used throughout the pipeline)
@@ -88,7 +88,7 @@ COLUMN_TO_FIELD: Dict[str, str] = {v: k for k, v in COLUMN_MAP.items()}
 # Allowed values
 # ---------------------------------------------------------------------------
 
-ALLOWED_SECTORS: List[str] = [
+ALLOWED_SECTORS: Set[str] = {
     "Fintech",
     "Healthtech",
     "Health & Wellness",
@@ -107,17 +107,17 @@ ALLOWED_SECTORS: List[str] = [
     "B2B SaaS",
     "Developer Tools",
     "Other",
-]
+}
 
-ALLOWED_STAGES: List[str] = [
+ALLOWED_STAGES: Set[str] = {
     "Pre-seed",
     "Seed",
     "Series A",
     "Unknown",
-]
+}
 
-ALLOWED_SOURCES: List[str] = [
+ALLOWED_SOURCES: Set[str] = {
     "YC",
     "ProductHunt",
     "HackerNews",
-]
+}

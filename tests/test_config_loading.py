@@ -378,14 +378,14 @@ class TestLoadConfig:
     def test_dotenv_file_loads_env_vars(self, tmp_path, minimal_valid_config):
         cfg_path = _write_yaml(tmp_path, minimal_valid_config)
         env_file = tmp_path / ".env"
-        env_file.write_text("MOLTBOT_TEST_VAR=hello_from_dotenv\n", encoding="utf-8")
+        env_file.write_text("DEALFLOW_TEST_VAR=hello_from_dotenv\n", encoding="utf-8")
 
         load_config(config_path=str(cfg_path), env_path=str(env_file))
 
-        assert os.getenv("MOLTBOT_TEST_VAR") == "hello_from_dotenv"
+        assert os.getenv("DEALFLOW_TEST_VAR") == "hello_from_dotenv"
 
         # Cleanup
-        os.environ.pop("MOLTBOT_TEST_VAR", None)
+        os.environ.pop("DEALFLOW_TEST_VAR", None)
 
     def test_missing_dotenv_is_fine(self, tmp_path, minimal_valid_config):
         """If .env doesn't exist, load_config still succeeds."""
@@ -421,20 +421,20 @@ class TestLoadConfig:
         cfg_path = _write_yaml(tmp_path, minimal_valid_config)
         env_file = tmp_path / ".env"
         env_file.write_text(
-            "MOLTBOT_OVERRIDE_TEST=from_dotenv\n", encoding="utf-8"
+            "DEALFLOW_OVERRIDE_TEST=from_dotenv\n", encoding="utf-8"
         )
 
         # Set the var first so we can verify override
-        os.environ["MOLTBOT_OVERRIDE_TEST"] = "original"
+        os.environ["DEALFLOW_OVERRIDE_TEST"] = "original"
         try:
             load_config(
                 config_path=str(cfg_path),
                 env_path=str(env_file),
                 override_env=True,
             )
-            assert os.getenv("MOLTBOT_OVERRIDE_TEST") == "from_dotenv"
+            assert os.getenv("DEALFLOW_OVERRIDE_TEST") == "from_dotenv"
         finally:
-            os.environ.pop("MOLTBOT_OVERRIDE_TEST", None)
+            os.environ.pop("DEALFLOW_OVERRIDE_TEST", None)
 
     def test_yaml_with_only_comments_raises_validation_error(self, tmp_path):
         """A YAML file with only comments → parsed as None → missing sources."""

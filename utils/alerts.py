@@ -138,8 +138,8 @@ def send_critical_alert(
     if not cfg.get("alert_on_critical", True):
         return False
 
-    subject = f"[MoltBot Scraper] Critical: {message}"
-    body_plain = f"MoltBot Outreach Platform – critical failure\n\n{message}\n\n"
+    subject = f"[DealFlow Scout] Critical: {message}"
+    body_plain = f"DealFlow Scout – critical failure\n\n{message}\n\n"
     if detail:
         body_plain += f"Detail:\n{detail}\n"
     body_plain += "\nCheck logs for full traceback."
@@ -187,9 +187,9 @@ def send_daily_summary(stats: Dict[str, Any]) -> bool:
     duration_seconds = stats.get("duration_seconds")
     slow_run = stats.get("slow_run", False)
 
-    subject = f"[MoltBot Scraper] Run summary: {source} – {scraped} scraped, {written} written"
+    subject = f"[DealFlow Scout] Run summary: {source} – {scraped} scraped, {written} written"
     lines = [
-        "MoltBot Outreach Platform – run summary",
+        "DealFlow Scout – run summary",
         "",
         f"Source: {source}",
         f"Companies scraped: {scraped}",

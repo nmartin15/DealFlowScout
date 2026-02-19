@@ -60,9 +60,9 @@ export default function App() {
     <div className="app">
       <header>
         <div className="logo">
-          <div className="logo-icon">M</div>
+          <div className="logo-icon">D</div>
           <div>
-            <h1>MoltBot Dashboard</h1>
+            <h1>DealFlow Scout</h1>
             <div className="subtitle">Deal Flow Pipeline</div>
           </div>
         </div>

@@ -4,7 +4,7 @@ import { api } from "../api";
 const PAGE_SIZE = 50;
 const EDITABLE_FIELDS = ["status", "email_address", "notes"];
 const STATUS_OPTIONS = ["New", "NeedsDomain", "DomainReady", "Enriched", "Verified", "Approved", "Sent", "Replied"];
-const SAVED_VIEWS_KEY = "moltbot.companyTable.savedViews.v1";
+const SAVED_VIEWS_KEY = "dealflow.companyTable.savedViews.v1";
 const SORT_FIELDS = [
   { value: "scraped_date", label: "Scraped Date" },
   { value: "company_name", label: "Company" },

@@ -238,7 +238,7 @@ Would love to chat. Are you free this week?
 
 ### Dynamic Lists (Auto-Send New Leads)
 
-Set GMass to check for new rows on a schedule (daily, hourly, etc.). When MoltBot appends new companies after a scrape run, GMass can automatically include them in your next send — provided you've filled in the `EmailAddress` column and set `Status=Approved`.
+Set GMass to check for new rows on a schedule (daily, hourly, etc.). When DealFlow Scout appends new companies after a scrape run, GMass can automatically include them in your next send — provided you've filled in the `EmailAddress` column and set `Status=Approved`.
 
 ---
 

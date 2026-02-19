@@ -5,6 +5,7 @@ from utils.logger import setup_logging, get_logger
 from utils.alerts import send_critical_alert, send_daily_summary
 from utils.monitor import RunMonitor
 from utils.exceptions import (
+    DealFlowError,
     MoltBotError,
     ConfigError,
     ConfigValidationError,
@@ -26,6 +27,7 @@ __all__ = [
     "send_critical_alert",
     "send_daily_summary",
     "RunMonitor",
+    "DealFlowError",
     "MoltBotError",
     "ConfigError",
     "ConfigValidationError",

@@ -1,5 +1,5 @@
 /**
- * Thin API client for the MoltBot FastAPI backend.
+ * Thin API client for the DealFlow Scout FastAPI backend.
  * In dev, Vite proxies /api to localhost:8000.
  */
 

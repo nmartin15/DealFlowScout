@@ -33,29 +33,41 @@ def generate_id(source: str, company_name: str, timestamp: Optional[datetime] = 
 
 def normalize_url(url: Optional[str]) -> str:
     """
-    Normalize URL for consistent deduplication: lowercase, no www., no trailing slash.
+    Normalize URL for consistent deduplication: lowercase **hostname only**,
+    remove ``www.``, strip trailing slash.  Path and query string keep their
+    original case (important for redirect tokens like ``producthunt.com/r/TOKEN``).
     Ensures http(s) prefix.  Returns "" for empty / whitespace-only input.
     """
     if not url or not isinstance(url, str):
         return ""
-    u = url.strip().lower()
+    u = url.strip()
 
     # Strip scheme so we can work with the host/path portion
     scheme = ""
-    if u.startswith("https://"):
+    lower = u.lower()
+    if lower.startswith("https://"):
         scheme = "https://"
         u = u[len("https://"):]
-    elif u.startswith("http://"):
+    elif lower.startswith("http://"):
         scheme = "http://"
         u = u[len("http://"):]
 
-    u = u.replace("www.", "").rstrip("/")
+    # Split into host and path+query — lowercase only the host
+    slash_idx = u.find("/")
+    if slash_idx >= 0:
+        host = u[:slash_idx].lower()
+        path = u[slash_idx:]  # preserve original case for path & query
+    else:
+        host = u.lower()
+        path = ""
 
-    if not u:
+    host = host.replace("www.", "")
+
+    if not host:
         return ""
 
-    # Re-attach scheme (default to https if input had none)
-    return (scheme or "https://") + u
+    result = (scheme or "https://") + host + path
+    return result.rstrip("/")
 
 
 def normalize_company_name(name: Optional[str]) -> str:
@@ -125,9 +137,16 @@ def flatten_social_signals(signals: Any) -> Tuple[Any, Any]:
     """
     if not isinstance(signals, dict):
         return ("", "")
-    # PH uses "upvotes", HN uses "score" — normalise to a single value
-    upvotes = signals.get("upvotes") or signals.get("score") or ""
-    comments = signals.get("comments") or ""
+    # PH uses "upvotes", HN uses "score" — normalise to a single value.
+    # Use explicit None checks so that 0 is preserved as a valid value.
+    upvotes = signals.get("upvotes")
+    if upvotes is None:
+        upvotes = signals.get("score")
+    if upvotes is None:
+        upvotes = ""
+    comments = signals.get("comments")
+    if comments is None:
+        comments = ""
     return (upvotes, comments)
 
 
@@ -178,19 +197,20 @@ def normalize(company: Dict[str, Any], max_description_length: int = 500) -> Dic
         "email_address": company.get("email_address") or "",
         "first_name": first_name,
         "last_name": last_name,
-        "stage": company.get("stage"),
-        "location": company.get("location"),
+        "stage": company.get("stage") or "",
+        "location": company.get("location") or "",
         "founder_names": founder_names_clean,
-        "team_size": company.get("team_size"),
-        "batch": company.get("batch"),
-        "launch_date": company.get("launch_date"),
+        "team_size": company.get("team_size") or "",
+        "batch": company.get("batch") or "",
+        "launch_date": company.get("launch_date") or "",
         "upvotes": upvotes,
         "comments": comments,
-        "notes": company.get("notes") if company.get("notes") is not None else "",
+        "notes": company.get("notes") or "",
     }
 
-    # Ensure order matches INTERNAL_FIELDS for consistency
-    return {k: out.get(k, "") for k in INTERNAL_FIELDS}
+    # Ensure order matches INTERNAL_FIELDS for consistency;
+    # default to "" so no None values leak to writers.
+    return {k: (out[k] if out.get(k) is not None else "") for k in INTERNAL_FIELDS}
 
 
 def normalize_batch(

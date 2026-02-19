@@ -51,12 +51,21 @@ class HackerNewsScraper(BaseScraper):
         self.keywords = [k.lower() for k in (filters.get("keywords") or ["Show HN", "Launch HN"])]
         self.min_score = int(filters.get("min_score", 0))
         self.max_stories_per_run = int(self.config.get("max_stories_per_run", 150))
+        self.default_stage = (self.config.get("default_stage") or "Pre-seed").strip()
 
     def _title_matches_keywords(self, title: str) -> bool:
         if not title:
             return False
         lower = title.lower()
         return any(kw in lower for kw in self.keywords)
+
+    @staticmethod
+    def _extract_url_from_text(text: str) -> Optional[str]:
+        """Extract the first http(s) URL from an HN self-post body."""
+        if not text:
+            return None
+        match = re.search(r'https?://[^\s<>"\'`,)}\]]+', text)
+        return match.group(0).rstrip(".,;:") if match else None
 
     def _fetch_item(self, item_id: int) -> Optional[Dict[str, Any]]:
         """Fetch single item. Returns None if missing/deleted/invalid."""
@@ -72,7 +81,10 @@ class HackerNewsScraper(BaseScraper):
         if data.get("type") != "story":
             return None
         if not data.get("url"):
-            return None
+            extracted = self._extract_url_from_text(data.get("text") or "")
+            if not extracted:
+                return None
+            data["url"] = extracted
         return data
 
     def parse_company(self, raw_data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
@@ -106,7 +118,7 @@ class HackerNewsScraper(BaseScraper):
             "website_url": url,
             "description": title[:500] if title else "",
             "sector": sector,
-            "stage": "Pre-seed",
+            "stage": self.default_stage,
             "location": None,
             "founder_names": raw_data.get("by") or "",
             "team_size": None,
@@ -126,17 +138,17 @@ class HackerNewsScraper(BaseScraper):
             self.min_score, len(self.keywords), self.max_stories_per_run,
         )
         try:
-            story_ids = self._get_json(f"{self.api_url}/newstories.json")
+            story_ids = self._get_json(f"{self.api_url}/showstories.json")
         except (ScraperError, ScraperFatalError) as e:
             raise  # already a proper ScraperError; let caller handle
         except (ValueError, OSError) as e:
             raise ScraperError(
-                f"HackerNews newstories fetch failed: {e}",
+                f"HackerNews showstories fetch failed: {e}",
                 detail=str(e),
             ) from e
 
         if not story_ids or not isinstance(story_ids, list):
-            logger.warning("HackerNews returned no story IDs")
+            logger.warning("HackerNews showstories returned no story IDs")
             return []
 
         # Limit stories to avoid hammering the API (0 = no limit)

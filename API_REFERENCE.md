@@ -157,15 +157,26 @@ posts = data['data']['posts']['edges']
 
 **Endpoints:**
 
-### Get New Stories
-`GET /newstories.json`
+### Get Show HN Stories
+`GET /showstories.json`
 
-Returns array of story IDs (most recent first)
+Returns array of Show HN story IDs (up to ~200, most recent first).
+This is the endpoint used by our scraper — it targets "Show HN" posts
+directly instead of sampling from all new stories.
 ```python
 import requests
 
-response = requests.get('https://hacker-news.firebaseio.com/v0/newstories.json', timeout=10)
+response = requests.get('https://hacker-news.firebaseio.com/v0/showstories.json', timeout=10)
 story_ids = response.json()  # [39876543, 39876542, ...]
+```
+
+### Get New Stories (all)
+`GET /newstories.json`
+
+Returns array of the 500 most recent story IDs across all of HN (not just Show HN).
+```python
+response = requests.get('https://hacker-news.firebaseio.com/v0/newstories.json', timeout=10)
+story_ids = response.json()
 ```
 
 ### Get Item Details
@@ -205,17 +216,29 @@ item = response.json()
 
 **Filtering for "Show HN" posts:**
 ```python
+import re
+
 def is_show_hn(item: dict) -> bool:
     title = item.get('title', '').lower()
     return 'show hn' in title or 'launch hn' in title
 
-# Get recent Show HN posts
-story_ids = requests.get('https://hacker-news.firebaseio.com/v0/newstories.json').json()
+def extract_url(item: dict) -> str | None:
+    """Return item URL, falling back to the first URL in the text body (self-posts)."""
+    if item.get('url'):
+        return item['url']
+    text = item.get('text') or ''
+    match = re.search(r'https?://[^\s<>"\'`,)}\]]+', text)
+    return match.group(0).rstrip('.,;:') if match else None
+
+# Use /showstories.json for a targeted feed of Show HN posts
+story_ids = requests.get('https://hacker-news.firebaseio.com/v0/showstories.json').json()
 
 show_hn_posts = []
-for story_id in story_ids[:100]:  # Check last 100 stories
+for story_id in story_ids[:100]:
     item = requests.get(f'https://hacker-news.firebaseio.com/v0/item/{story_id}.json').json()
-    if is_show_hn(item) and item.get('url'):
+    url = extract_url(item)
+    if is_show_hn(item) and url:
+        item['url'] = url  # normalize self-post URLs into the url field
         show_hn_posts.append(item)
 ```
 

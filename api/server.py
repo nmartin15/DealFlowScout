@@ -1,5 +1,5 @@
 """
-FastAPI application – thin API layer over the existing MoltBot pipeline.
+FastAPI application – thin API layer over the existing DealFlow Scout pipeline.
 
 Start with:
     uvicorn api.server:app --reload --port 8000
@@ -51,8 +51,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="MoltBot Outreach Platform",
-    description="Dashboard API for the MoltBot deal-flow pipeline",
+    title="DealFlow Scout",
+    description="Dashboard API for the DealFlow Scout pipeline",
     version="0.1.0",
     lifespan=lifespan,
 )
@@ -84,7 +84,7 @@ app.add_middleware(
 # ── API routes (registered first, take priority) ──────────────────
 @app.get("/api/health")
 def health_check(_: None = Depends(require_api_key_for_health)):
-    return {"status": "ok", "service": "moltbot-api"}
+    return {"status": "ok", "service": "dealflow-scout-api"}
 
 
 app.include_router(dashboard.router, dependencies=[Depends(require_api_key)])

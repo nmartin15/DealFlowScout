@@ -41,7 +41,7 @@ def test_run_monitor_finish_idempotent():
 
 
 def test_status_file_path_default_is_absolute(monkeypatch):
-    monkeypatch.delenv("MOLTBOT_STATUS_PATH", raising=False)
+    monkeypatch.delenv("DEALFLOW_STATUS_PATH", raising=False)
     path = get_status_file_path()
     assert path.is_absolute()
     assert path.name == ".last_run_status.json"
@@ -49,13 +49,13 @@ def test_status_file_path_default_is_absolute(monkeypatch):
 
 def test_status_file_path_env_override(monkeypatch, tmp_path):
     override = tmp_path / "custom_status.json"
-    monkeypatch.setenv("MOLTBOT_STATUS_PATH", str(override))
+    monkeypatch.setenv("DEALFLOW_STATUS_PATH", str(override))
     assert get_status_file_path() == override
 
 
 def test_write_status_file_respects_env_override(monkeypatch, tmp_path):
     out = tmp_path / "nested" / "status.json"
-    monkeypatch.setenv("MOLTBOT_STATUS_PATH", str(out))
+    monkeypatch.setenv("DEALFLOW_STATUS_PATH", str(out))
     written = write_status_file(status="success", source="daily")
     assert written == out
     payload = json.loads(out.read_text(encoding="utf-8"))

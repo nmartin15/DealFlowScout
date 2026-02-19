@@ -1,5 +1,5 @@
 """
-Custom exception hierarchy for MoltBot Outreach Platform.
+Custom exception hierarchy for DealFlow Scout.
 
 Design goals:
     - Distinguish retryable (transient) errors from fatal (abort) errors so
@@ -9,7 +9,7 @@ Design goals:
 
 Hierarchy:
 
-    MoltBotError                   (base – catch-all for anything MoltBot-specific)
+    DealFlowError                  (base – catch-all for anything DealFlow-specific)
     ├── ConfigError                (bad YAML, missing sections, validation failure)
     ├── ScraperError               (network/HTTP problems during scraping)
     │   └── ScraperFatalError      (auth failure, banned, non-retryable)
@@ -21,8 +21,8 @@ Hierarchy:
 """
 
 
-class MoltBotError(Exception):
-    """Base exception for all MoltBot errors."""
+class DealFlowError(Exception):
+    """Base exception for all DealFlow Scout errors."""
 
     def __init__(self, message: str, *, detail: str = ""):
         self.detail = detail
@@ -34,12 +34,15 @@ class MoltBotError(Exception):
         return False
 
 
+MoltBotError = DealFlowError
+
+
 # ---------------------------------------------------------------------------
 # Config
 # ---------------------------------------------------------------------------
 
 
-class ConfigError(MoltBotError):
+class ConfigError(DealFlowError):
     """Configuration file is invalid, missing, or contains bad values."""
 
 
@@ -58,7 +61,7 @@ class ConfigValidationError(ConfigError):
 # ---------------------------------------------------------------------------
 
 
-class ScraperError(MoltBotError):
+class ScraperError(DealFlowError):
     """Transient scraper failure (timeout, 5xx, connection reset).  Retryable."""
 
     @property
@@ -79,7 +82,7 @@ class ScraperFatalError(ScraperError):
 # ---------------------------------------------------------------------------
 
 
-class PipelineError(MoltBotError):
+class PipelineError(DealFlowError):
     """Error during normalisation, validation, filtering, or deduplication."""
 
 
@@ -88,7 +91,7 @@ class PipelineError(MoltBotError):
 # ---------------------------------------------------------------------------
 
 
-class WriterError(MoltBotError):
+class WriterError(DealFlowError):
     """Base for write-target failures."""
 
 
@@ -113,5 +116,5 @@ class BackupWriteError(WriterError):
 # ---------------------------------------------------------------------------
 
 
-class AlertError(MoltBotError):
+class AlertError(DealFlowError):
     """Alert delivery failure (SMTP, webhook, etc.)."""

@@ -175,13 +175,13 @@ _SOURCE_KEYS: Dict[str, Set[str]] = {
         "enabled", "api_url", "api_key_env_var", "timeout_seconds",
         "retry_attempts", "retry_backoff_factor", "filters",
         "max_requests_per_run", "delay_between_requests_seconds",
-        "max_pages", "page_size",
+        "max_pages", "page_size", "default_stage",
     },
     "hackernews": {
         "enabled", "api_url", "timeout_seconds", "retry_attempts",
         "retry_backoff_factor", "filters",
         "max_requests_per_run", "delay_between_requests_seconds",
-        "max_stories_per_run",
+        "max_stories_per_run", "default_stage",
     },
 }
 

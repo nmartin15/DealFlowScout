@@ -1,1 +1,1 @@
-# API package – FastAPI layer over the existing MoltBot pipeline.
+# API package – FastAPI layer over the existing DealFlow Scout pipeline.

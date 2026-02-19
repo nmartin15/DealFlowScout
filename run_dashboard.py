@@ -1,5 +1,5 @@
 """
-Convenience script to start the MoltBot dashboard.
+Convenience script to start the DealFlow Scout dashboard.
 
 Usage:
     python run_dashboard.py              # Production mode (serves built frontend)
@@ -11,7 +11,7 @@ import sys
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Start MoltBot Dashboard")
+    parser = argparse.ArgumentParser(description="Start DealFlow Scout Dashboard")
     parser.add_argument("--host", default="127.0.0.1", help="Bind address (default: 127.0.0.1)")
     parser.add_argument("--port", type=int, default=8000, help="Port (default: 8000)")
     parser.add_argument("--dev", action="store_true", help="Enable auto-reload for development")
@@ -24,7 +24,7 @@ def main():
         print("  pip install -r requirements-frontend.txt")
         sys.exit(1)
 
-    print(f"Starting MoltBot Dashboard on http://{args.host}:{args.port}")
+    print(f"Starting DealFlow Scout Dashboard on http://{args.host}:{args.port}")
     if args.dev:
         print("  Dev mode: API auto-reloads on code changes.")
         print("  Run frontend separately: cd frontend && npm run dev")

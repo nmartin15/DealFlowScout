@@ -62,7 +62,7 @@ def test_hn_parse_company_filters_by_keywords_and_score(hn_scraper_config, hn_ra
 def test_hn_scrape_returns_list(mock_get_json, hn_scraper_config):
     """Scrape with mocked API returns list of companies."""
     def get_json_side_effect(url):
-        if "newstories" in url:
+        if "showstories" in url:
             return [1, 2, 3]
         if "item/1.json" in url:
             return {
@@ -126,7 +126,7 @@ def test_ph_parse_company_filters_by_upvotes_and_website(ph_scraper_config, ph_r
     assert company["company_name"] == "HealthAI"
     assert company["website_url"] == "https://healthai.io"
     assert company["sector"] == "Healthtech"
-    assert company["launch_date"] == "2026-02-08"
+    assert company["launch_date"] == ph_raw_node["createdAt"][:10]
     assert company["social_signals"]["upvotes"] == 100
 
     assert scraper.parse_company({**ph_raw_node, "votesCount": 10}) is None

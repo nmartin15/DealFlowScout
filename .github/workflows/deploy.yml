@@ -132,17 +132,17 @@ jobs:
             docker pull "$IMAGE"
 
             # Stop existing container (if any)
-            docker stop moltbot 2>/dev/null || true
-            docker rm moltbot 2>/dev/null || true
+            docker stop dealflow-scout 2>/dev/null || true
+            docker rm dealflow-scout 2>/dev/null || true
 
             # Run the new container
             docker run -d \
-              --name moltbot \
+              --name dealflow-scout \
               --restart unless-stopped \
-              --env-file /opt/moltbot/config/.env \
-              -v /opt/moltbot/config:/app/config:ro \
-              -v /opt/moltbot/logs:/app/logs \
-              -v /opt/moltbot/backups:/app/backups \
+              --env-file /opt/dealflow-scout/config/.env \
+              -v /opt/dealflow-scout/config:/app/config:ro \
+              -v /opt/dealflow-scout/logs:/app/logs \
+              -v /opt/dealflow-scout/backups:/app/backups \
               "$IMAGE"
 
-            echo "Deployed successfully: $(docker ps --filter name=moltbot --format '{{.Image}} {{.Status}}')"
+            echo "Deployed successfully: $(docker ps --filter name=dealflow-scout --format '{{.Image}} {{.Status}}')"

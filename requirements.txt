@@ -17,9 +17,8 @@ python-dotenv==1.0.1
 python-dateutil==2.8.2
 pytz==2024.1
 
-# Fuzzy string matching (for deduplication; works without Levenshtein, slightly slower)
-fuzzywuzzy==0.18.0
-# python-Levenshtein optional: speeds up fuzzywuzzy but requires C compiler on Windows
+# Fuzzy string matching (for deduplication; uses rapidfuzz backend — fast out of the box)
+thefuzz==0.22.1
 
 # Error tracking (optional: set SENTRY_DSN env var to enable)
 sentry-sdk==2.52.0

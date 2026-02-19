@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 from utils.exceptions import (
+    DealFlowError,
     MoltBotError,
     ConfigError,
     ConfigValidationError,
@@ -40,7 +41,7 @@ class TestExceptionHierarchy:
             ScraperFatalError, PipelineError, WriterError,
             SheetsWriteError, BackupWriteError, AlertError,
         ):
-            assert issubclass(cls, MoltBotError)
+            assert issubclass(cls, DealFlowError)
 
     def test_config_validation_error_inherits_config_error(self):
         assert issubclass(ConfigValidationError, ConfigError)
@@ -57,7 +58,7 @@ class TestIsRetryable:
     """Test the is_retryable property on each exception type."""
 
     def test_base_not_retryable(self):
-        assert MoltBotError("x").is_retryable is False
+        assert DealFlowError("x").is_retryable is False
 
     def test_config_error_not_retryable(self):
         assert ConfigError("x").is_retryable is False
@@ -90,7 +91,7 @@ class TestExceptionDetail:
     """Test the detail attribute and message formatting."""
 
     def test_detail_attribute(self):
-        err = MoltBotError("msg", detail="extra info")
+        err = DealFlowError("msg", detail="extra info")
         assert err.detail == "extra info"
         assert str(err) == "msg"
 
